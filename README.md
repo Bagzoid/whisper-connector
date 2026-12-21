@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml/badge.svg"></a>
-  <img alt="Alpha 3" src="https://img.shields.io/badge/release-alpha%203-704FD5">
+  <img alt="Alpha 5" src="https://img.shields.io/badge/release-alpha%205-704FD5">
   <img alt="Node.js 22.12 or newer" src="https://img.shields.io/badge/Node.js-22.12%2B-357A52">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-605D70"></a>
 </p>
@@ -30,7 +30,7 @@
   <a href="SECURITY.md">Security</a>
 </p>
 
-[Whisper](https://whisper.bagzoid.com/app/welcome) turns spoken ideas into notes and tasks. This open-source bridge lets you choose a computer and an agent for a question. You review the request at that computer, and the final reply comes back to your phone.
+[Whisper](https://whisper.bagzoid.com/app/welcome) turns spoken ideas into notes and tasks. This open-source bridge lets you choose a computer and an agent for a question. The agent runs on that computer and the final reply comes back to your phone.
 
 > **Laptop · Website · Codex**<br>
 > **You** — Which build finished first?<br>
@@ -38,7 +38,7 @@
 > **You** — How much faster was it?<br>
 > **Codex** — Three seconds.
 
-One computer can host several projects and agents with a single pairing. Codex keeps the conversation going. The other three adapters currently handle one question at a time.
+One computer can host several projects and agents with a single pairing. Each profile can keep one active conversation across restarts. Session support for Claude Code, Muse Code and Antigravity is experimental.
 
 ## Quick start
 
@@ -82,7 +82,7 @@ Edit `~/.config/whisper-connector/config.json`. Set the device name, then enable
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "server": "https://whisper.bagzoid.com",
   "device": "Laptop",
   "agents": {
@@ -90,7 +90,8 @@ Edit `~/.config/whisper-connector/config.json`. Set the device name, then enable
       "kind": "codex",
       "enabled": true,
       "cwd": "~/Projects/Website",
-      "mode": "read-only"
+      "mode": "read-only",
+      "session": "persistent"
     },
     "writing": {
       "kind": "claude",
@@ -117,17 +118,24 @@ whisper-connector start
 
 1. On your phone, open **Dialogs → Pair computer**. Enter the ten-minute code at the login prompt on your computer.
 2. After starting the connector, reopen Dialogs. Choose a computer, profile and agent. Review the question before sending.
-3. At the terminal, check the project, permissions and question. Type `yes` to run the request and share the answer. Full access requires `FULL ACCESS` instead. Any other input declines it.
-4. Read the reply on your phone. Keep the computer awake and the terminal open. Press **Ctrl+C** to stop.
+3. Read the reply on your phone. Keep the computer awake and the connector running. Press **Ctrl+C** to stop.
+
+**Automatic by default in config v2.** Enabled profiles process requests from the paired server and send replies automatically. Check the [permissions](SECURITY.md) before enabling a profile, especially native or full access. Set `"confirm": true` on any profile to review its requests in the terminal. Older v1 configs keep manual review unless you set `"confirm": false` on a profile. Restart after editing. Use `whisper-connector status` to see which profiles require review.
+
+## Continue a conversation
+
+With Alpha 5 and a compatible server, select the same computer and profile to ask a follow-up. Choose **Start a new conversation** before sending a question to start fresh. This switches the active session after a successful turn. Earlier replies remain in Whisper history. Previously opened desktop chats are not imported.
+
+Config v2 defaults to `"session": "persistent"`. Set `"session": "temporary"` to ask independent questions. [Session settings and upgrades](docs/configuration.md#sessions).
 
 ## Agent profiles
 
 | Agent | Executable | Conversation | Default permissions |
 | --- | --- | --- | --- |
 | [Codex](#codex) | `codex` | Resumable thread | Read-only |
-| [Claude Code](#claude-code) | `claude` | Single question | Built-in tools off |
-| [Muse Code](#muse-code) | `muse` | Single question | Local CLI policy |
-| [Antigravity](#antigravity) | `agy` | Single question | Local CLI policy |
+| [Claude Code](#claude-code) | `claude` | Resumable · experimental | Built-in tools off |
+| [Muse Code](#muse-code) | `muse` | Resumable · experimental | Local CLI policy |
+| [Antigravity](#antigravity) | `agy` | Resumable · experimental | Local CLI policy |
 
 Each example below is an entry for the `agents` object. Change the project path before testing. Leave `model` at `default` to use your CLI's choice, or supply a model ID available to your account.
 
@@ -176,7 +184,7 @@ whisper-connector doctor --profile writing
 
 ### <img src="docs/assets/agents/muse-color.png" width="26" height="26" alt="" align="absmiddle" hspace="4">Muse Code
 
-**Ask one self-contained question.** Muse receives a temporary prompt file. Only the final answer from its terminal event is returned to Whisper.
+**Pick up a saved session.** Muse receives a temporary prompt file. Only the final answer from its terminal event is returned to Whisper.
 
 ```json
 {
@@ -218,14 +226,14 @@ whisper-connector doctor --profile prototype
 [Antigravity setup](docs/agents/antigravity.md) · [Headless mode](https://antigravity.google/docs/cli/headless/)
 
 > [!WARNING]
-> Native mode inherits local permissions. Muse and Antigravity may access files, run commands or use the network. Test in an isolated environment. The three single-question adapters have been tested with simulated responses. Live account tests are pending.
+> Native mode inherits local permissions. Muse and Antigravity may access files, run commands or use the network. Test in an isolated environment. The three experimental adapters have been tested with simulated responses. Live account tests are pending.
 
 ## What stays on your computer?
 
 | Shared with the paired server | Kept by the connector locally |
 | --- | --- |
-| Computer label, profile names, agent kinds and routing IDs | Executable paths, project folders, model settings and permissions |
-| Questions and final replies | Provider credentials and actual Codex thread IDs |
+| Computer label, profile names, agent kinds, session modes and routing IDs | Executable paths, project folders, model settings and permissions |
+| Questions and final replies | Provider credentials and native session IDs |
 
 The connector uses one outbound HTTPS long poll per computer and opens no listening port. One request can run per computer at a time. Your agent may include project context in requests to its provider. Provider charges and limits may apply. [Read the security guide](SECURITY.md) before pairing.
 

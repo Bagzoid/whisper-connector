@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,7 @@ function launch(kind, args, input, cwd, signal, timeout = 600000, bin = agents[k
   });
 }
 
-export async function doctor(kind, cwd, {bin,model} = {}) {
+export async function doctor(kind, cwd, {bin,model,session} = {}) {
   const args = kind === 'muse' ? ['exec', '--help'] : ['--help'];
   const help = await launch(kind, args, '', cwd, undefined, 15000, bin);
   const flags = {
@@ -24,50 +25,88 @@ export async function doctor(kind, cwd, {bin,model} = {}) {
     claude: ['--tools', '--permission-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format'],
     antigravity: ['--input-format', '--output-format', '--disable-slash-commands'],
   };
+  if (session === 'persistent') flags[kind].push({claude:'--resume',muse:'--session-id',antigravity:'--conversation'}[kind]);
   if (model && model !== 'default') flags[kind].push('--model');
   if (!flags[kind].every(flag => help.includes(flag))) throw Error('Incompatible CLI');
 }
 
 export function finalAnswer(kind, output) {
-  let answer;
+  return parseReply(kind, output).answer;
+}
+function parseReply(kind, output) {
+  let answer, id;
   if (kind === 'claude') {
     const result = JSON.parse(output);
+    id = result.session_id;
     if (result.type === 'result' && result.subtype === 'success' && !result.is_error) answer = result.result;
   } else {
     const events = output.split(/\r?\n/).filter(s => s.trim()).map(s => JSON.parse(s));
     if (kind === 'muse') {
       const results = events.map(e => e.payload).filter(p => p?.kind === 'run_terminal');
+      id = results[0]?.session_id;
       if (results.length === 1 && !results[0].error) answer = results[0].text;
     } else if (kind === 'antigravity') {
       const results = events.filter(e => e.event === 'result');
+      id = results[0]?.result?.conversation_id;
       if (results.length === 1 && results[0].result?.status === 'SUCCESS') answer = results[0].result.response;
     }
   }
   if (typeof answer !== 'string' || !answer.trim()) throw Error('Missing final answer');
-  return answer;
+  return {answer,id};
 }
 
+export function lostThread() {
+  return Object.assign(Error('Cannot verify agent session'),{code:'thread_lost'});
+}
+const validId = id => typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
+
 // One approved request per process. Never interpolate incoming text into a command line.
-export async function askOnce(kind, text, cwd, signal, execute = launch, {bin,model} = {}) {
+export async function askOnce(kind, text, cwd, signal, execute = launch, options = {}) {
+  return (await askSession(kind,text,cwd,signal,execute,{...options,session:'temporary'})).answer;
+}
+
+export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model,session}={},previous) {
+  const persist = session === 'persistent';
+  const resume = persist && previous !== undefined;
+  if (resume && !validId(previous)) throw lostThread();
+  const museId = kind === 'muse' && persist ? previous ?? randomUUID() : undefined;
   if (!text.trim() || text.trimStart().startsWith('/')) throw Error('Expected a question');
   let temp;
   try {
     let args, input = '';
     if (kind === 'claude') {
       args = ['-p', '--output-format', 'json', '--permission-mode', 'dontAsk',
-        '--tools', '', '--strict-mcp-config', '--no-session-persistence'];
+        '--tools', '', '--strict-mcp-config'];
+      if (!persist) args.push('--no-session-persistence');
+      if (resume) args.push('--resume',previous);
       input = text;
     } else if (kind === 'antigravity') {
       args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--disable-slash-commands'];
+      if (resume) args.push('--conversation',previous);
       input = JSON.stringify({ event: 'user', message: { content: text } }) + '\n';
     } else if (kind === 'muse') {
       temp = await mkdtemp(join(tmpdir(), 'whisper-muse-'));
       const file = join(temp, 'question.txt');
       await writeFile(file, text, { flag: 'wx', mode: 0o600 });
-      args = ['exec', '--workspace', cwd, '--json', '--no-session-log', '--prompt-file', file];
+      // A new UUID can start an empty Muse session. Check retained state before reuse.
+      if (resume) {
+        try {
+          await execute(kind,['export','--session',previous,'--out',join(temp,'check.json')],'',cwd,signal,30000,bin);
+        } catch { throw lostThread(); }
+      }
+      args = ['exec','--workspace',cwd,'--json',...(persist ? ['--session-id',museId] : ['--no-session-log']),'--prompt-file',file];
     } else throw Error('Unsupported agent');
     if (model && model !== 'default') args.push('--model', model);
-    return finalAnswer(kind, await execute(kind, args, input, cwd, signal, 600000, bin));
+    let reply;
+    try {
+      reply = parseReply(kind,await execute(kind,args,input,cwd,signal,600000,bin));
+    } catch (error) {
+      if (resume && !signal?.aborted) throw lostThread();
+      throw error;
+    }
+    const id = reply.id ?? museId;
+    if (persist && (!validId(id) || (resume && id !== previous) || (museId && id !== museId))) throw lostThread();
+    return {answer:reply.answer,id:persist ? id : undefined};
   } finally {
     if (temp) await rm(temp, { recursive: true, force: true });
   }

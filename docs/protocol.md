@@ -4,9 +4,9 @@ Use HTTPS and POST JSON. Responses include `ok: true` on success. Never redirect
 
 1. An authenticated user requests `POST /app/agents/pairing` with CSRF protection and `{"kind":"device"}`. Show the short-lived single-use code only to that user.
 2. `/api/v1/connectors/pair` accepts `{"label":"Laptop","code":"ONE_TIME_CODE"}` and returns `{"ok":true,"kind":"device","connectionId":"ID","token":"SECRET"}`. Store a hash server-side. Subsequent calls require `Authorization: Bearer SECRET` and the connectionId in the body.
-3. `/api/v1/connectors/sync` replaces the complete profile list. Send `profiles` as an array of up to 32 unique destinations, for example `["codex.website.12345678-1234-4123-a123-123456789abc"]`. Each combines the agent kind, profile name and local random UUID. Removed routes invalidate pending work. An empty list removes all destinations.
+3. `/api/v1/connectors/sync` replaces the complete profile list. Send `profiles` as an array of up to 32 unique destinations, for example `["codex.website.12345678-1234-4123-a123-123456789abc"]`. Each combines the agent kind, profile name and local random UUID. Alpha 5 appends .persistent or .temporary after the UUID. Accept unsuffixed older routes. Removed routes invalidate pending work. An empty list removes all destinations.
 4. The phone lists devices via `GET /app/agents` and sends a turn with an exact `connectionId` and `threadRef`. One question may be queued or running per device. Missing, stale or unknown device routes must fail.
-5. `/api/v1/connectors/poll` waits up to 20 seconds for a job, returning `{"ok":true,"job":null}` when idle. A job contains id, connectionId, threadRef and text. The local operator must approve each request.
+5. `/api/v1/connectors/poll` waits up to 20 seconds for a job, returning `{"ok":true,"job":null}` when idle. A job contains id, connectionId, threadRef and text. For persistent destinations, optional boolean newDialog requests a fresh session for this turn. Never accept native session IDs from the server. Only the local profile controls whether a request needs confirmation. Jobs cannot override this policy.
 6. `/api/v1/connectors/result` accepts connectionId, turnId and either status answered with text or status failed with errorCode. Reject revoked, cancelled and duplicate results. The limits below also apply to v1.
 7. `/api/v1/connectors/revoke` invalidates the device and all its routes. The authenticated owner can also revoke via `/app/agents/revoke`.
 
@@ -41,7 +41,7 @@ At `/app/agents/jobs/next` accept `{"connectionId":"DEVICE"}`. Atomically mark o
 {"ok":true,"job":{"id":"TURN","connectionId":"DEVICE","threadRef":"LOCAL_ALIAS","text":"Which builds passed?"}}
 ```
 
-The alias is a routing identifier. Only Codex maintains conversation history. The alias must match the pairing. Missing or null means the one thread bound to this profile. Requests are limited to 8,000 UTF-16 code units. A local operator approves each one.
+The legacy alias is a routing identifier. Only legacy Codex maintains conversation history. The alias must match the pairing. Missing or null means the one thread bound to this profile. Requests are limited to 8,000 UTF-16 code units. A local operator approves each one.
 
 ### 3. Report the result
 

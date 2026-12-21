@@ -1,7 +1,7 @@
 import { readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { credentials, savePrivate, resolveProfile } from './config.mjs';
-import { doctor, askOnce } from './agents.mjs';
+import { doctor, askSession, lostThread } from './agents.mjs';
 import { openCodex, openThread, ask } from './codex.mjs';
 import { devicePost, run } from './bridge.mjs';
 
@@ -35,9 +35,17 @@ export async function check(profile) {
 
 export function destinations(profiles, saved) {
   return profiles.map(profile => {
-    const key = JSON.stringify(profile);
+    // Pre-v2 keys represent manual approval. Preserve their existing threads.
+    // Switching policy rotates the route so pending jobs cannot inherit a new policy.
+    const {confirm,session,...settings} = profile;
+    const key = JSON.stringify(confirm === false ? {...settings,confirm} : settings);
     const previous = saved.find(p => p.key === key);
-    return previous || {key,ref:profile.kind+'.'+profile.name+'.'+randomUUID()};
+    const oldMode = profile.kind === 'codex' ? 'persistent' : 'temporary';
+    if (previous && (previous.session ?? oldMode) === session) {
+      if (previous.session) return previous;
+      return {...previous,session,ref:previous.ref+'.'+session};
+    }
+    return {key,session,ref:profile.kind+'.'+profile.name+'.'+randomUUID()+'.'+session};
   });
 }
 
@@ -58,32 +66,47 @@ export async function pollOnce({state,profiles}, confirm, answer, send = deviceP
   if (job === null) return;
   if (!job?.id || job.connectionId !== connectionId) throw Error('Invalid job');
   const index = state.profiles.findIndex(p=>p.ref === job.threadRef);
-  if (index < 0 || !profiles[index]) {
+  if (index < 0 || !profiles[index] || (job.newDialog !== undefined &&
+      (typeof job.newDialog !== 'boolean' || (job.newDialog && profiles[index].session !== 'persistent')))) {
     await send(server,'result',{connectionId,turnId:job.id,status:'failed',errorCode:'invalid_job'},token);
     return;
   }
   const route = state.profiles[index], profile = profiles[index];
-  await run({...state,threadRef:route.ref}, text=>confirm(profile,text), text=>answer(profile,route,text),
+  await run({...state,threadRef:route.ref}, text=>!signal?.aborted && (profile.confirm === false || confirm(profile,text,job.newDialog)), text=>answer(profile,route,text,job.newDialog),
     (_,action,body)=>action === 'jobs/next' ? {job} : send(server,'result',body,token),true);
+}
+
+// Commit a new binding only after a successful turn. The server cannot supply a native ID.
+export async function answerTurn(state,p,route,text,newDialog,signal,execute,save=savePrivate) {
+  const persistent = p.session === 'persistent';
+  const previous = persistent && !newDialog ? route.threadId : undefined;
+  let answer, id;
+  if (p.kind !== 'codex') {
+    ({answer,id} = await askSession(p.kind,text,p.cwd,signal,execute,p,previous));
+  } else {
+    const client = await openCodex(p.cwd,p.bin);
+    signal.addEventListener('abort',client.close,{once:true});
+    try {
+      try { id = await openThread(client,p.cwd,previous,p); }
+      catch (error) { if (previous) throw lostThread(); throw error; }
+      answer = await ask(client,id,text,600000,p);
+    } finally {
+      signal.removeEventListener('abort',client.close);
+      client.close();
+    }
+  }
+  if (persistent && id !== route.threadId) {
+    route.threadId = id;
+    save(state);
+  }
+  return answer;
 }
 
 export async function listen(config, confirm, signal) {
   const session = await sync(config);
   if (!session.profiles.length) throw Error('No profiles enabled');
   while (!signal.aborted) {
-    await pollOnce(session, confirm, async (p,route,text) => {
-      if (p.kind !== 'codex') return askOnce(p.kind,text,p.cwd,signal,undefined,p);
-      const client = await openCodex(p.cwd,p.bin);
-      signal.addEventListener('abort',client.close,{once:true});
-      try {
-        const id = await openThread(client,p.cwd,route.threadId,p);
-        route.threadId = id;
-        savePrivate(session.state);
-        return await ask(client,id,text,600000,p);
-      } finally {
-        signal.removeEventListener('abort',client.close);
-        client.close();
-      }
-    },devicePost,signal);
+    await pollOnce(session, confirm, (p,route,text,newDialog) =>
+      answerTurn(session.state,p,route,text,newDialog,signal),devicePost,signal);
   }
 }

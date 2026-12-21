@@ -74,7 +74,7 @@ export async function openThread(client, cwd, threadId, options = {}) {
   const [sandbox, expected] = policy({...options,cwd});
   const model = options.model === 'default' ? undefined : options.model;
   const result = await client.request(threadId ? 'thread/resume' : 'thread/start', {
-    cwd, sandbox, ...(model ? {model} : {}), approvalPolicy: 'never', ...(threadId ? { threadId } : {}),
+    cwd, sandbox, ...(!threadId && options.session === 'temporary' ? {ephemeral:true} : {}), ...(model ? {model} : {}), approvalPolicy: 'never', ...(threadId ? { threadId } : {}),
   });
   const id = result.thread?.id;
   if (!id || (threadId && id !== threadId) || result.cwd !== cwd ||

@@ -5,7 +5,7 @@
   "additionalProperties":false,
   "required":["version","server","device","agents"],
   "properties":{
-    "version":{"const":1},
+    "version":{"enum":[1,2]},
     "server":{"type":"string","pattern":"^https://[^/@?#\\s]+$"},
     "device":{"type":"string","minLength":1,"maxLength":80,"pattern":"^[^/\\\\]+$"},
     "agents":{
@@ -14,6 +14,8 @@
       "additionalProperties":{
         "type":"object","additionalProperties":false,"required":["enabled"],
         "properties":{
+          "session":{"enum":["persistent","temporary"],"description":"v2 defaults to persistent. v1 keeps the previous agent default."},
+          "confirm":{"type":"boolean","description":"Require terminal review. Defaults to false in v2 and true in v1."},
           "enabled":{"type":"boolean","default":false},
           "kind":{"enum":["codex","claude","muse","antigravity"]},
           "mode":{"enum":["read-only","sandbox","full-access","no-tools","native"]},

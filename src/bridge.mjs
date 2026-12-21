@@ -63,9 +63,9 @@ export async function run(state, confirm, answer, send = post, once = false) {
         if (text.length > 32000 || Buffer.byteLength(JSON.stringify(success)) > 65536)
           result.errorCode = 'answer_too_large';
         else Object.assign(result, success);
-      } catch {
-        failed = true;
-        result.errorCode = 'agent_error';
+      } catch (error) {
+        failed = error?.code !== 'thread_lost';
+        result.errorCode = failed ? 'agent_error' : 'thread_lost';
       }
     }
     await send(server, 'jobs/result', result, token);

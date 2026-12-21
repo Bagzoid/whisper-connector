@@ -40,9 +40,9 @@ export function binary(value, path = process.env.PATH || '') {
 }
 export function initial() {
   const entries = Object.entries(agents).map(([kind, bin]) => [kind, {
-    kind, enabled:false, bin, cwd:process.cwd(), model:'default', mode:modes[kind][0],
+    kind, enabled:false, confirm:false, session:'persistent', bin, cwd:process.cwd(), model:'default', mode:modes[kind][0],
   }]);
-  return {version:1, server:'https://whisper.bagzoid.com', device:hostname().split('.')[0] || 'Computer', agents:Object.fromEntries(entries)};
+  return {version:2, server:'https://whisper.bagzoid.com', device:hostname().split('.')[0] || 'Computer', agents:Object.fromEntries(entries)};
 }
 export function init() {
   mkdirSync(dir, {recursive:true,mode:0o700});
@@ -52,20 +52,23 @@ export function init() {
 const record = obj => obj && typeof obj === 'object' && !Array.isArray(obj);
 const only = (obj, keys) => record(obj) && Object.keys(obj).every(k => keys.includes(k));
 export function validate(data) {
-  if (!only(data,['version','server','device','agents']) || data.version !== 1 ||
+  if (!only(data,['version','server','device','agents']) || ![1,2].includes(data.version) ||
       typeof data.device !== 'string' || !data.device.trim() || data.device.length > 80 ||
       /[\\/\p{C}]/u.test(data.device) || !record(data.agents) || Object.keys(data.agents).length > 32 ||
       typeof data.server !== 'string' || origin(data.server) !== data.server) throw Error('Invalid config');
   const profiles = [];
   for (const [name, a] of Object.entries(data.agents)) {
-    if (!/^[\w-]{1,48}$/.test(name) || !only(a,['kind','enabled','bin','cwd','model','mode'])) throw Error('Invalid profile');
-    const {kind = name, enabled, model = 'default', cwd = '~'} = a;
-    if (typeof kind !== 'string' || !Object.hasOwn(agents,kind) || typeof enabled !== 'boolean') throw Error('Invalid agent');
+    if (!/^[\w-]{1,48}$/.test(name) || !only(a,['kind','enabled','bin','cwd','model','mode','confirm','session'])) throw Error('Invalid profile');
+    const {kind = name, enabled, confirm = data.version === 1, model = 'default', cwd = '~'} = a;
+    if (typeof kind !== 'string' || !Object.hasOwn(agents,kind) || typeof enabled !== 'boolean' || typeof confirm !== 'boolean') throw Error('Invalid agent');
     const {mode=modes[kind][0],bin=agents[kind]} = a;
     if (!modes[kind].includes(mode) || typeof model !== 'string' || !/^[a-zA-Z0-9][\w.:/-]{0,127}$/.test(model) ||
         typeof cwd !== 'string' || !isAbsolute(expand(cwd)) || typeof bin !== 'string' ||
         !(isAbsolute(expand(bin)) || /^[\w][\w.-]*$/.test(bin))) throw Error('Invalid profile settings: '+name);
-    profiles.push({name,kind,enabled,model,mode,cwd:expand(cwd),bin});
+    const session = a.session === undefined
+      ? (data.version === 1 && kind !== 'codex' ? 'temporary' : 'persistent') : a.session;
+    if (!['persistent','temporary'].includes(session)) throw Error('Invalid profile session: '+name);
+    profiles.push({name,kind,enabled,model,mode,cwd:expand(cwd),bin,confirm,session});
   }
   return {server:data.server,device:data.device,profiles};
 }
@@ -82,7 +85,7 @@ export function discover(config) {
   return rows.map(p => {
     const file = binary(p.bin);
     const status = !file ? 'not-found' : p.enabled ? 'enabled' : 'not-configured';
-    return {name:p.name || null,kind:p.kind,status,bin:file || p.bin,modes:modes[p.kind]};
+    return {name:p.name || null,kind:p.kind,status,session:p.session,confirm:p.confirm,bin:file || p.bin,modes:modes[p.kind]};
   });
 }
 export function resolveProfile(profile) {

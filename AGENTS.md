@@ -6,6 +6,6 @@ Use Node.js 22.12+. From a checkout run `node bin/whisper-connector.mjs --help` 
 2. If the config is absent, run `whisper-connector init --json --non-interactive` from the intended project. Preserve unrelated profiles. Edit only `~/.config/whisper-connector/config.json`. See [example](config.example.json) and [schema](config.schema.json).
 3. Confirm the trusted HTTPS origin, project directory, executable and desired permissions with the user. Use default models unless requested. Keep unknown agents disabled. Never silently increase permissions or substitute another agent.
 4. Run `whisper-connector doctor --json --non-interactive`. This executes enabled CLIs. Report unresolved checks and the exact names of enabled destinations. Do not claim a live account test.
-5. Leave pairing to the user unless explicitly asked. Never read or print credential files, ask for a pairing code in chat or pass a secret on the command line. Start always requires a human at the terminal.
+5. Leave pairing to the user unless explicitly asked. Never read or print credential files, ask for a pairing code in chat or pass a secret on the command line. Explain that enabled v2 profiles run automatically by default, including full access. Set confirm to true for requested manual review. Preserve existing v1 defaults when editing older configs.
 
 For development run `npm test`, `npm run demo` and `npm pack --dry-run`. Do not publish to npm.
