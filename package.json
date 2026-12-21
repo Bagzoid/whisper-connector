@@ -1,8 +1,8 @@
 {
   "name": "@bagzoid/whisper-connector",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "private": true,
-  "description": "A local bridge between Whisper and Codex App Server",
+  "description": "A local bridge for Whisper, Codex, Claude Code, Muse Code and Antigravity CLI",
   "license": "MIT",
   "type": "module",
   "engines": {

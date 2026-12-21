@@ -20,11 +20,14 @@ export async function post(server, route, payload, token) {
   return result;
 }
 
-export async function pair(server, code, label, cwd, send = post) {
+export async function pair(server, code, label, cwd, send = post, kind = 'codex') {
   const threadRef = randomUUID();
-  const { connectionId, token } = await send(server, 'claim', { code, label, threadRef });
+  const body = { code, label, threadRef };
+  if (kind !== 'codex') body.kind = kind;
+  const { connectionId, token, kind: bound = 'codex' } = await send(server, 'claim', body);
+  if (bound !== kind) throw Error('Agent mismatch');
   if (!connectionId || !token) throw new Error('Pairing failed');
-  return { server, label, cwd, connectionId, token, threadRef };
+  return { server, label, kind, cwd, connectionId, token, threadRef };
 }
 
 export async function run(state, confirm, answer, send = post, once = false) {

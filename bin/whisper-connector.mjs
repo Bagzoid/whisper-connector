@@ -8,14 +8,18 @@ import { origin, pair, run } from '../src/bridge.mjs';
 import { openCodex, openThread, ask } from '../src/codex.mjs';
 import { demo } from '../src/demo.mjs';
 
-const [command, profile = 'default', ...extra] = process.argv.slice(2);
+import { agents, askOnce, doctor } from '../src/agents.mjs';
+
+const [command, arg, selected, ...extra] = process.argv.slice(2);
+const profile = arg ?? 'default';
 const help = `Whisper Connector • Alpha
   whisper-connector demo             Offline example with simulated replies
-  whisper-connector doctor           Check Codex in the current directory
-  whisper-connector setup [profile]  Pair a trusted server with this project
+  whisper-connector doctor [agent]    Check local CLI compatibility
+  whisper-connector setup [profile] [agent]  Pair this project
   whisper-connector start [profile]  Review each incoming request here
   whisper-connector status [profile] Show the saved destination
 
+Agents: codex (default), claude, muse, antigravity. Only Codex resumes threads.
 Run setup inside a trusted project. Start requires an interactive terminal.
 Use Ctrl+C to stop. No service is installed.`;
 
@@ -27,12 +31,18 @@ function save(file, state) {
 
 async function main() {
   if (!command || ['--help', '-h', 'help'].includes(command)) return console.log(help);
-  if (!/^[a-zA-Z0-9_-]{1,48}$/.test(profile) || extra.length) throw Error();
+  if (!/^[a-zA-Z0-9_-]{1,48}$/.test(profile) || extra.length || (selected && command !== 'setup')) throw Error();
   if (command === 'demo') return demo();
   const dir = join(homedir(), '.config', 'whisper-connector');
   const file = join(dir, profile + '.json');
   const cwd = realpathSync(process.cwd());
   if (command === 'doctor') {
+    const kind = arg ?? 'codex';
+    if (kind !== 'codex') {
+      await doctor(kind, cwd);
+      console.log(kind + ' CLI advertises the expected options. No model request sent.');
+      return;
+    }
     const client = await openCodex(cwd);
     try {
       await openThread(client, cwd);
@@ -48,40 +58,58 @@ async function main() {
     return;
   }
   const state = setup ? null : JSON.parse(readFileSync(file, 'utf8'));
+  const kind = setup ? selected ?? 'codex' : state.kind ?? 'codex';
+  if (!Object.hasOwn(agents, kind)) throw Error();
   if (state) {
-    console.log(JSON.stringify({ server: state.server, project: state.cwd, label: state.label }));
+    console.log(JSON.stringify({ kind, server: state.server, project: state.cwd, label: state.label }));
     if (command === 'status') return;
     if (realpathSync(state.cwd) !== state.cwd || !statSync(state.cwd).isDirectory()) throw Error();
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error();
   const ui = createInterface({ input: process.stdin, output: process.stdout, historySize: 0 });
-  let client;
-  ui.on('SIGINT', () => { client?.close(); process.exit(130); });
+  const controller = new AbortController();
+  let client, busy = false;
+  ui.on('SIGINT', () => {
+    controller.abort();
+    client?.close();
+    ui.close();
+    if (!busy) process.exit(130);
+    process.exitCode = 130;
+  });
   try {
+    if (kind !== 'codex') {
+      await doctor(kind, setup ? cwd : state.cwd);
+      console.log('Experimental single questions. Local CLI permissions, hooks and billing apply. Use an isolated test account and project.');
+    }
     if (setup) {
       const server = origin((await ui.question('Trusted HTTPS server origin: ')).trim());
       const label = (await ui.question('Computer and project label: ')).trim();
       if (!label || label.length > 80 || /[\\/\p{C}]/u.test(label)) throw Error();
-      console.log(JSON.stringify({ server, label, project: cwd }));
+      console.log(JSON.stringify({ kind, server, label, project: cwd }));
       console.log('This server supplies prompts and receives answers. Use an isolated test project.');
       if (await ui.question('Pair this project? Type yes: ') !== 'yes') return;
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const code = (await ui.question('Single-use pairing code (visible here): ')).trim();
       if (!code) throw Error();
-      const paired = await pair(server, code, label, cwd);
+      const paired = await pair(server, code, label, cwd, undefined, kind);
       save(file, paired);
       console.log('Paired. Run whisper-connector start ' + profile);
       return;
     }
 
-    client = await openCodex(state.cwd);
+    if (kind === 'codex') client = await openCodex(state.cwd);
     let active;
-    console.log('Listening. Review each message before sending it to Codex.');
+    console.log('Listening. Review each message before sending it to ' + kind + '.');
     await run(state, async text => {
       const preview = JSON.stringify(text).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?');
       console.log('Incoming request:', preview);
-      return await ui.question('Send to Codex and return the answer to this server? Type yes: ') === 'yes';
+      return await ui.question('Send to ' + kind + ' and return the answer to this server? Type yes: ') === 'yes';
     }, async text => {
+      if (kind !== 'codex') {
+        busy = true;
+        try { return await askOnce(kind, text, state.cwd, controller.signal); }
+        finally { busy = false; }
+      }
       if (!active) {
         active = await openThread(client, state.cwd, state.threadId);
         if (!state.threadId) {
@@ -95,6 +123,6 @@ async function main() {
 }
 
 main().catch(() => {
-  console.error('Connector stopped. Check the command, saved profile, server access and Codex installation. See README for recovery.');
-  process.exitCode = 1;
+  console.error('Connector stopped. Check the command, saved profile, server access and local agent installation. See README for recovery.');
+  process.exitCode ||= 1;
 });

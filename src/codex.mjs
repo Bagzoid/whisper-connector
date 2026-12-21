@@ -51,7 +51,7 @@ export async function openCodex(cwd) {
   }));
   try {
     await client.request('initialize', {
-      clientInfo: { name: 'whisper-connector', version: '0.1.0-alpha.1' },
+      clientInfo: { name: 'whisper-connector', version: '0.1.0-alpha.2' },
       capabilities: { experimentalApi: false },
     });
     client.initialized();

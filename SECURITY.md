@@ -4,10 +4,19 @@ This is an experimental foreground client. Use a trusted HTTPS server and an iso
 
 ## What you authorize
 
-- Pairing shares your display label, a random thread reference and a one-time code with the selected server. The server issues a bearer token. No Codex sign-in credential is requested by the connector.
-- The server controls incoming text. Treat it as untrusted. Every accepted prompt is sent to Codex and its final answer is returned automatically. There is no separate outbound review step. Reject any request that could reveal sensitive files or history.
-- The connector requests a read-only sandbox with network access disabled for the task, checks the returned thread settings and declines interactive server requests. Codex itself still needs its provider. The project directory is a working directory, not a guarantee of filesystem isolation. Review your local tools, plugins, credentials and Codex configuration. Use a separate OS account or isolated environment for sensitive machines.
+- Pairing shares your display label, a random thread reference and a one-time code with the selected server. The server issues a bearer token. No provider sign-in credential is requested by the connector.
+- The server controls incoming text. Treat it as untrusted. Every accepted prompt is sent to the selected CLI and its final answer is returned automatically. There is no separate outbound review step. Reject any request that could reveal sensitive files or history.
+- For Codex, the connector requests a read-only sandbox with network access disabled for the task, checks the returned thread settings and declines interactive server requests. Codex itself still needs its provider. The project directory is a working directory, not a guarantee of filesystem isolation. Review your local tools, plugins, credentials and Codex configuration. Use a separate OS account or isolated environment for sensitive machines.
 - The connector makes outbound HTTPS requests. It does not provide end-to-end encryption between devices. The paired server can read, store and forward messages. The connector does not implement analytics. Terminal scrollback and Codex history may contain sensitive text.
+
+## Experimental single-question adapters
+
+The agent is selected locally at setup and must match the pairing code. A server cannot supply a binary, CLI flags or working directory. Every approved question goes to a new process. Provider charges and local settings apply.
+
+- Claude Code reads stdin. The adapter requests no built-in tools, strict MCP configuration, no session persistence and the dontAsk permission mode. Installed hooks and managed settings may still apply.
+- Muse reads a temporary owner-only prompt file. The connector removes it after the process finishes. A crash can leave a file behind. Muse returns a terminal event in its JSON log.
+- Antigravity reads a single JSON message from stdin. The connector disables slash commands and reads the final result event.
+- Muse and Antigravity use their local permission policies. Depending on your settings they may read or change files, execute commands or access the network. Test in an isolated account or VM. Review your permissions, workspace instructions, plugins and connected tools before approving prompts. The connector never enables automatic permission bypasses.
 
 ## Storage and removal
 

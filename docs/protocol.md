@@ -4,14 +4,18 @@ All routes use POST with JSON over HTTPS. The configured URL is an origin withou
 
 ### 1. Pair
 
+Choose an agent explicitly when creating the pairing code. Whisper accepts a JSON body such as `{"kind":"muse"}` at the authenticated `/app/agents/pairing` endpoint with CSRF protection. Supported values are `codex`, `claude`, `muse` and `antigravity`. Missing kind means Codex for legacy clients. Bind the code to that choice. Verify the kind at claim before consuming the code and return it in the response. The connector refuses a mismatch. A job never selects the agent.
+
+Example for Muse:
+
 The server first issues a short-lived, single-use code to an authenticated user. Bind it to that user's workspace, rate-limit attempts and redeem it atomically. The connector generates a random reference for this pairing and sends it to `/app/agents/claim`.
 
 ```json
-{"code":"ONE_TIME_CODE","label":"Laptop","threadRef":"LOCAL_ALIAS"}
+{"kind":"muse","code":"ONE_TIME_CODE","label":"Laptop","threadRef":"LOCAL_ALIAS"}
 ```
 
 ```json
-{"ok":true,"connectionId":"DEVICE","token":"DEVICE_TOKEN"}
+{"ok":true,"kind":"muse","connectionId":"DEVICE","token":"DEVICE_TOKEN"}
 ```
 
 The remaining requests use `Authorization: Bearer DEVICE_TOKEN`. Verify token, workspace, connection and revocation on every call. Never log the token. Never send local paths, command lines or actual Codex thread IDs to the connector.
@@ -24,7 +28,7 @@ At `/app/agents/jobs/next` accept `{"connectionId":"DEVICE"}`. Atomically mark o
 {"ok":true,"job":{"id":"TURN","connectionId":"DEVICE","threadRef":"LOCAL_ALIAS","text":"Which builds passed?"}}
 ```
 
-The alias must match the pairing. Missing or null means the one thread bound to this profile. Requests are limited to 8,000 UTF-16 code units. A local operator approves each one.
+The alias is a routing identifier. Only Codex maintains conversation history. The alias must match the pairing. Missing or null means the one thread bound to this profile. Requests are limited to 8,000 UTF-16 code units. A local operator approves each one.
 
 ### 3. Report the result
 
