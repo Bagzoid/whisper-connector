@@ -131,7 +131,7 @@ whisper-connector start
 
 Each example below is an entry for the `agents` object. Change the project path before testing. Leave `model` at `default` to use your CLI's choice, or supply a model ID available to your account.
 
-### <img src="docs/assets/agents/codex-color.png" width="26" height="26" alt="" align="absmiddle"> Codex
+### <img src="docs/assets/agents/codex-color.png" width="26" height="26" alt="" align="absmiddle" hspace="4">Codex
 
 **Continue a project conversation.** Ask which tests cover a feature, then ask a follow-up in the same thread. The connector checks the returned project and permission settings before sending a question.
 
@@ -153,7 +153,7 @@ whisper-connector doctor --profile website
 
 [Codex permissions and thread recovery](docs/agents/codex.md) · [Codex CLI](https://developers.openai.com/codex/cli/)
 
-### <img src="docs/assets/agents/claudecode-color.png" width="26" height="26" alt="" align="absmiddle"> Claude Code
+### <img src="docs/assets/agents/claudecode-color.png" width="26" height="26" alt="" align="absmiddle" hspace="4">Claude Code
 
 **Work with the text you send.** Try dictating a rough idea and asking for a concise release note. The connector disables built-in tools and starts a fresh process for every request.
 
@@ -174,7 +174,7 @@ whisper-connector doctor --profile writing
 
 [Claude Code setup](docs/agents/claude.md) · [CLI reference](https://code.claude.com/docs/en/cli-reference)
 
-### <img src="docs/assets/agents/muse-color.png" width="26" height="26" alt="" align="absmiddle"> Muse Code
+### <img src="docs/assets/agents/muse-color.png" width="26" height="26" alt="" align="absmiddle" hspace="4">Muse Code
 
 **Ask one self-contained question.** Muse receives a temporary prompt file. Only the final answer from its terminal event is returned to Whisper.
 
@@ -195,7 +195,7 @@ whisper-connector doctor --profile research
 
 [Muse Code setup](docs/agents/muse.md) · [Configuration reference](https://dev.meta.ai/docs/muse-code/configuration)
 
-### <img src="docs/assets/agents/antigravity-color.png" width="26" height="26" alt="" align="absmiddle"> Antigravity
+### <img src="docs/assets/agents/antigravity-color.png" width="26" height="26" alt="" align="absmiddle" hspace="4">Antigravity
 
 **Connect the local Antigravity CLI.** Its executable is called `agy`. The connector sends one structured message and waits for a successful final result. If discovery misses your installation, replace `agy` with its absolute path.
 
