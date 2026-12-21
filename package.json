@@ -1,0 +1,29 @@
+{
+  "name": "@bagzoid/whisper-connector",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "description": "A local bridge between Whisper and Codex App Server",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "whisper-connector": "bin/whisper-connector.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "docs/",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node bin/whisper-connector.mjs demo"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Bagzoid/whisper-connector.git"
+  },
+  "homepage": "https://github.com/Bagzoid/whisper-connector#readme"
+}

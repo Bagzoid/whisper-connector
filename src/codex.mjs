@@ -1,0 +1,112 @@
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { EventEmitter } from 'node:events';
+
+export function connect(child) {
+  const events = new EventEmitter();
+  const requests = new Map();
+  let seq = 0, closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    child.kill();
+    for (const reject of requests.values()) reject(new Error('Codex unavailable'));
+    requests.clear();
+    events.emit('closed');
+  }
+  child.once('error', close);
+  child.once('exit', close);
+  child.stdin.on('error', close);
+  const write = message => child.stdin.write(JSON.stringify(message) + '\n');
+  createInterface({ input: child.stdout }).on('line', line => {
+    let msg;
+    try { msg = JSON.parse(line); } catch { return close(); }
+    if (!msg || closed) return;
+    // Never approve a request for tools, credentials or interactive permissions.
+    if (msg.method && msg.id != null) {
+      write({ id: msg.id, error: { code: -32601, message: 'Unsupported client request' } });
+    } else if (msg.method) events.emit('notification', msg);
+    else requests.get(msg.id)?.(msg.error ? new Error('RPC failed') : null, msg.result);
+  });
+  function request(method, params) {
+    return new Promise((resolve, reject) => {
+      if (closed) return reject(new Error('Disconnected'));
+      const id = ++seq;
+      const timer = setTimeout(close, 30000);
+      requests.set(id, (error, result) => {
+        clearTimeout(timer);
+        requests.delete(id);
+        if (error) reject(error);
+        else resolve(result);
+      });
+      write({ id, method, params });
+    });
+  }
+  return { events, request, close, initialized: () => write({ method: 'initialized' }) };
+}
+
+export async function openCodex(cwd) {
+  const client = connect(spawn('codex', ['app-server'], {
+    cwd, stdio: ['pipe', 'pipe', 'ignore'],
+  }));
+  try {
+    await client.request('initialize', {
+      clientInfo: { name: 'whisper-connector', version: '0.1.0-alpha.1' },
+      capabilities: { experimentalApi: false },
+    });
+    client.initialized();
+    return client;
+  } catch (error) {
+    client.close();
+    throw error;
+  }
+}
+
+export async function openThread(client, cwd, threadId) {
+  const result = await client.request(threadId ? 'thread/resume' : 'thread/start', {
+    cwd, sandbox: 'read-only', approvalPolicy: 'never', ...(threadId ? { threadId } : {}),
+  });
+  const id = result.thread?.id;
+  if (!id || (threadId && id !== threadId) || result.cwd !== cwd ||
+      result.sandbox?.type !== 'readOnly' || result.sandbox.networkAccess ||
+      result.approvalPolicy !== 'never') throw new Error('Unexpected thread or permissions');
+  return id;
+}
+
+export async function ask(client, threadId, text, timeout = 600000) {
+  // Notifications can share a stdout chunk with the turn/start response.
+  const early = [];
+  let turnId, answer, finish;
+  const done = new Promise(resolve => { finish = resolve; });
+  const closed = () => finish(null);
+  function handle(message) {
+    const { method, params: p } = message;
+    if (!p || p.threadId !== threadId) return;
+    if (!turnId) { early.push(message); return; }
+    if (method === 'item/completed' && p.turnId === turnId &&
+        p.item?.type === 'agentMessage' && p.item.phase !== 'commentary') answer = p.item.text;
+    if (method === 'turn/completed' && p.turn?.id === turnId) {
+      const last = p.turn.items?.findLast(i => i.type === 'agentMessage' && i.phase !== 'commentary');
+      finish(p.turn.status === 'completed' && !p.turn.error ? last?.text ?? answer : null);
+    }
+  }
+  client.events.on('notification', handle);
+  client.events.once('closed', closed);
+  const timer = setTimeout(() => { closed(); client.close(); }, timeout);
+  try {
+    const result = await client.request('turn/start', {
+      threadId, input: [{ type: 'text', text, text_elements: [] }],
+      sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never',
+    });
+    turnId = result.turn?.id;
+    if (!turnId) throw new Error('Missing turn');
+    for (const event of early) handle(event);
+    const final = await done;
+    if (typeof final !== 'string' || !final.trim()) throw new Error('No final answer');
+    return final;
+  } finally {
+    clearTimeout(timer);
+    client.events.off('notification', handle);
+    client.events.off('closed', closed);
+  }
+}
