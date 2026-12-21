@@ -9,6 +9,13 @@
 </p>
 
 <p align="center">
+  <a href="#codex" title="Codex"><img src="docs/assets/agents/codex-color.png" width="40" height="40" alt="Codex"></a> &nbsp;&nbsp;
+  <a href="#claude-code" title="Claude Code"><img src="docs/assets/agents/claudecode-color.png" width="40" height="40" alt="Claude Code"></a> &nbsp;&nbsp;
+  <a href="#muse-code" title="Muse Code"><img src="docs/assets/agents/muse-color.png" width="40" height="40" alt="Muse Code"></a> &nbsp;&nbsp;
+  <a href="#antigravity" title="Antigravity"><img src="docs/assets/agents/antigravity-color.png" width="40" height="40" alt="Antigravity"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml/badge.svg"></a>
   <img alt="Alpha 3" src="https://img.shields.io/badge/release-alpha%203-704FD5">
   <img alt="Node.js 22.12 or newer" src="https://img.shields.io/badge/Node.js-22.12%2B-357A52">
@@ -124,7 +131,7 @@ whisper-connector start
 
 Each example below is an entry for the `agents` object. Change the project path before testing. Leave `model` at `default` to use your CLI's choice, or supply a model ID available to your account.
 
-### Codex
+### <img src="docs/assets/agents/codex-color.png" width="26" height="26" alt="" align="absmiddle"> Codex
 
 **Continue a project conversation.** Ask which tests cover a feature, then ask a follow-up in the same thread. The connector checks the returned project and permission settings before sending a question.
 
@@ -146,7 +153,7 @@ whisper-connector doctor --profile website
 
 [Codex permissions and thread recovery](docs/agents/codex.md) · [Codex CLI](https://developers.openai.com/codex/cli/)
 
-### Claude Code
+### <img src="docs/assets/agents/claudecode-color.png" width="26" height="26" alt="" align="absmiddle"> Claude Code
 
 **Work with the text you send.** Try dictating a rough idea and asking for a concise release note. The connector disables built-in tools and starts a fresh process for every request.
 
@@ -167,7 +174,7 @@ whisper-connector doctor --profile writing
 
 [Claude Code setup](docs/agents/claude.md) · [CLI reference](https://code.claude.com/docs/en/cli-reference)
 
-### Muse Code
+### <img src="docs/assets/agents/muse-color.png" width="26" height="26" alt="" align="absmiddle"> Muse Code
 
 **Ask one self-contained question.** Muse receives a temporary prompt file. Only the final answer from its terminal event is returned to Whisper.
 
@@ -188,7 +195,7 @@ whisper-connector doctor --profile research
 
 [Muse Code setup](docs/agents/muse.md) · [Configuration reference](https://dev.meta.ai/docs/muse-code/configuration)
 
-### Antigravity
+### <img src="docs/assets/agents/antigravity-color.png" width="26" height="26" alt="" align="absmiddle"> Antigravity
 
 **Connect the local Antigravity CLI.** Its executable is called `agy`. The connector sends one structured message and waits for a successful final result. If discovery misses your installation, replace `agy` with its absolute path.
 
@@ -253,4 +260,4 @@ Keep credentials, personal prompts and security reports out of public issues.
 
 ---
 
-[MIT license](LICENSE) · An independent project by [Bagzoid](https://github.com/Bagzoid)
+[MIT license](LICENSE) · [Agent icons](docs/assets/agents/README.md) · An independent project by [Bagzoid](https://github.com/Bagzoid)
