@@ -1,0 +1,27 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Whisper Connector device",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["version","server","device","agents"],
+  "properties":{
+    "version":{"const":1},
+    "server":{"type":"string","pattern":"^https://[^/@?#\\s]+$"},
+    "device":{"type":"string","minLength":1,"maxLength":80,"pattern":"^[^/\\\\]+$"},
+    "agents":{
+      "type":"object","maxProperties":32,
+      "propertyNames":{"pattern":"^[A-Za-z0-9_-]{1,48}$"},
+      "additionalProperties":{
+        "type":"object","additionalProperties":false,"required":["enabled"],
+        "properties":{
+          "enabled":{"type":"boolean","default":false},
+          "kind":{"enum":["codex","claude","muse","antigravity"]},
+          "mode":{"enum":["read-only","sandbox","full-access","no-tools","native"]},
+          "bin":{"type":"string","minLength":1},
+          "cwd":{"type":"string","minLength":1},
+          "model":{"type":"string","pattern":"^[a-zA-Z0-9][A-Za-z0-9_.:/-]{0,127}$","default":"default"}
+        }
+      }
+    }
+  }
+}

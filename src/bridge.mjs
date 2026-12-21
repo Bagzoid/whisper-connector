@@ -8,9 +8,18 @@ export function origin(value) {
   return url.origin;
 }
 
-export async function post(server, route, payload, token) {
-  const res = await fetch(origin(server) + '/app/agents/' + route, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+export function post(server, route, payload, token) {
+  return request(server, '/app/agents/' + route, payload, token);
+}
+
+export function devicePost(server, route, payload, token, signal) {
+  return request(server, '/api/v1/connectors/' + route, payload, token, signal);
+}
+
+async function request(server, path, payload, token, signal) {
+  const deadline = AbortSignal.timeout(path.endsWith('/poll') ? 30000 : 15000);
+  const res = await fetch(origin(server) + path, {
+    method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal,deadline]) : deadline,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: JSON.stringify(payload),
   });

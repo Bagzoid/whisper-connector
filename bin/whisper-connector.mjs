@@ -1,128 +1,107 @@
 #!/usr/bin/env node
+import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { mkdirSync, readFileSync, realpathSync, statSync, existsSync, renameSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
-import { origin, pair, run } from '../src/bridge.mjs';
-import { openCodex, openThread, ask } from '../src/codex.mjs';
+import { configPath, credentials, discover, init, loadConfig, modes } from '../src/config.mjs';
+import { login, logout, listen, loadDevice, check, sync } from '../src/device.mjs';
 import { demo } from '../src/demo.mjs';
 
-import { agents, askOnce, doctor } from '../src/agents.mjs';
-
-const [command, arg, selected, ...extra] = process.argv.slice(2);
-const profile = arg ?? 'default';
-const help = `Whisper Connector • Alpha
-  whisper-connector demo             Offline example with simulated replies
-  whisper-connector doctor [agent]    Check local CLI compatibility
-  whisper-connector setup [profile] [agent]  Pair this project
-  whisper-connector start [profile]  Review each incoming request here
-  whisper-connector status [profile] Show the saved destination
-
-Agents: codex (default), claude, muse, antigravity. Only Codex resumes threads.
-Run setup inside a trusted project. Start requires an interactive terminal.
-Use Ctrl+C to stop. No service is installed.`;
-
-function save(file, state) {
-  const temp = file + '.' + randomUUID();
-  writeFileSync(temp, JSON.stringify(state), { flag: 'wx', mode: 0o600, flush: true });
-  renameSync(temp, file);
+const args = process.argv.slice(2);
+const json = args.includes('--json');
+const unattended = args.includes('--non-interactive');
+const [command, ...rest] = args.filter(x => !['--json','--non-interactive'].includes(x));
+const help = `Whisper Connector • Alpha 3
+  init       Create disabled profiles in ~/.config/whisper-connector/config.json
+  discover   Locate supported CLIs without running them
+  doctor     Check enabled profiles without a model prompt (optional --profile NAME)
+  login      Pair a computer with a one-time code (stdin with --non-interactive)
+  sync       Publish enabled profile names and withdraw removed profiles
+  start      Sync, then review each question locally in this terminal
+  status     Show local pairing and enabled profiles
+  logout     Revoke this computer and remove its credentials
+  demo       Run an offline example
+Options: --json, --non-interactive for setup commands. Start requires a TTY.
+Profiles: codex, claude, muse, antigravity. See AGENTS.md and config.schema.json.
+Legacy: setup [profile] [agent], start <profile>, status <profile>, doctor <agent>.`;
+function show(data) {
+  if (json) console.log(JSON.stringify(data));
+  else if (Array.isArray(data)) {
+    for (const p of data) console.log([p.name,p.kind,p.status,p.bin].filter(Boolean).join(' · '));
+    if (!data.length) console.log('No enabled profiles. Edit ' + configPath);
+  } else console.log(Object.entries(data).map(([k,v])=>k+' = '+(Array.isArray(v)?v.join(', '):v)).join('\n'));
+}
+async function readCode(server) {
+  if (unattended) {
+    if (process.stdin.isTTY) throw Error('Pipe the code on stdin');
+    let code = '';
+    for await (const chunk of process.stdin) {
+      code += chunk;
+      if (code.length > 256) throw Error('Invalid code');
+    }
+    return code.trim();
+  }
+  if (!process.stdin.isTTY) throw Error('Use --non-interactive');
+  const rl = createInterface({input:process.stdin,output:process.stderr,historySize:0});
+  try { return (await rl.question('Pair with '+server+' · one-time code (visible): ')).trim(); }
+  finally { rl.close(); }
 }
 
 async function main() {
-  if (!command || ['--help', '-h', 'help'].includes(command)) return console.log(help);
-  if (!/^[a-zA-Z0-9_-]{1,48}$/.test(profile) || extra.length || (selected && command !== 'setup')) throw Error();
+  if (!command || ['help','--help','-h'].includes(command) || rest.includes('--help'))
+    return json ? show({help,modes}) : console.log(help);
+  const filter = command === 'doctor' && rest[0] === '--profile';
+  const legacy = !filter && (command === 'setup' || (['start','status','doctor'].includes(command) && rest.length) ||
+    (['start','status'].includes(command) && !existsSync(configPath)));
+  if (legacy && !json && !unattended) return import('../src/legacy.mjs');
+  if (filter ? rest.length !== 2 : rest.length) throw Error('Unexpected options');
   if (command === 'demo') return demo();
-  const dir = join(homedir(), '.config', 'whisper-connector');
-  const file = join(dir, profile + '.json');
-  const cwd = realpathSync(process.cwd());
+  if (command === 'init') { init(); return show({configPath}); }
+  if (command === 'discover') return show(discover(existsSync(configPath) ? loadConfig() : null));
+  if (!existsSync(configPath)) throw Error('Run init first');
+  const config = loadConfig();
+  const enabled = config.profiles.filter(p=>p.enabled && (!filter || p.name === rest[1]));
+  if (filter && !enabled.length) throw Error('No profiles enabled');
+  if (command === 'status') {
+    const saved = existsSync(credentials) && loadDevice(config.server);
+    return show({server:config.server,device:saved?.label || config.device,paired:!!saved,enabled:enabled.map(p=>p.name)});
+  }
   if (command === 'doctor') {
-    const kind = arg ?? 'codex';
-    if (kind !== 'codex') {
-      await doctor(kind, cwd);
-      console.log(kind + ' CLI advertises the expected options. No model request sent.');
-      return;
+    const results = [];
+    for (const p of enabled) {
+      try { await check(p); results.push({name:p.name,kind:p.kind,status:'compatible'}); }
+      catch { process.exitCode = 1; results.push({name:p.name,kind:p.kind,status:'check binary, cwd, model and permissions'}); }
     }
-    const client = await openCodex(cwd);
-    try {
-      await openThread(client, cwd);
-      console.log('Codex App Server opened a read-only thread. No model request sent.');
-    } finally { client.close(); }
-    return;
+    return show(results);
   }
-  if (!['setup', 'start', 'status'].includes(command)) throw Error();
-  const setup = command === 'setup';
-  if (setup === existsSync(file)) {
-    console.error(setup ? 'Profile already exists. Choose another name.' : 'Run setup first.');
-    process.exitCode = 1;
-    return;
+  if (command === 'login') {
+    if (existsSync(credentials)) throw Error('Already paired');
+    await login(config,await readCode(config.server));
+    return show({paired:true,device:config.device});
   }
-  const state = setup ? null : JSON.parse(readFileSync(file, 'utf8'));
-  const kind = setup ? selected ?? 'codex' : state.kind ?? 'codex';
-  if (!Object.hasOwn(agents, kind)) throw Error();
-  if (state) {
-    console.log(JSON.stringify({ kind, server: state.server, project: state.cwd, label: state.label }));
-    if (command === 'status') return;
-    if (realpathSync(state.cwd) !== state.cwd || !statSync(state.cwd).isDirectory()) throw Error();
-  }
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error();
-  const ui = createInterface({ input: process.stdin, output: process.stdout, historySize: 0 });
-  const controller = new AbortController();
-  let client, busy = false;
-  ui.on('SIGINT', () => {
-    controller.abort();
-    client?.close();
-    ui.close();
-    if (!busy) process.exit(130);
-    process.exitCode = 130;
-  });
+  if (command === 'logout') { await logout(config.server); return show({paired:false}); }
+  if (command === 'sync') { await sync(config); return show({synced:enabled.map(p=>p.name)}); }
+  if (command !== 'start' || json || unattended || !process.stdin.isTTY || !process.stdout.isTTY)
+    throw Error('Check command or terminal');
+  if (!enabled.length) throw Error('No profiles enabled');
+  const rl = createInterface({input:process.stdin,output:process.stdout,historySize:0});
+  const stop = new AbortController();
+  rl.on('SIGINT', () => { stop.abort(); rl.close(); process.exitCode = 130; });
   try {
-    if (kind !== 'codex') {
-      await doctor(kind, setup ? cwd : state.cwd);
-      console.log('Experimental single questions. Local CLI permissions, hooks and billing apply. Use an isolated test account and project.');
-    }
-    if (setup) {
-      const server = origin((await ui.question('Trusted HTTPS server origin: ')).trim());
-      const label = (await ui.question('Computer and project label: ')).trim();
-      if (!label || label.length > 80 || /[\\/\p{C}]/u.test(label)) throw Error();
-      console.log(JSON.stringify({ kind, server, label, project: cwd }));
-      console.log('This server supplies prompts and receives answers. Use an isolated test project.');
-      if (await ui.question('Pair this project? Type yes: ') !== 'yes') return;
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const code = (await ui.question('Single-use pairing code (visible here): ')).trim();
-      if (!code) throw Error();
-      const paired = await pair(server, code, label, cwd, undefined, kind);
-      save(file, paired);
-      console.log('Paired. Run whisper-connector start ' + profile);
-      return;
-    }
-
-    if (kind === 'codex') client = await openCodex(state.cwd);
-    let active;
-    console.log('Listening. Review each message before sending it to ' + kind + '.');
-    await run(state, async text => {
-      const preview = JSON.stringify(text).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?');
-      console.log('Incoming request:', preview);
-      return await ui.question('Send to ' + kind + ' and return the answer to this server? Type yes: ') === 'yes';
-    }, async text => {
-      if (kind !== 'codex') {
-        busy = true;
-        try { return await askOnce(kind, text, state.cwd, controller.signal); }
-        finally { busy = false; }
-      }
-      if (!active) {
-        active = await openThread(client, state.cwd, state.threadId);
-        if (!state.threadId) {
-          state.threadId = active;
-          save(file, state);
-        }
-      }
-      return ask(client, active, text);
-    });
-  } finally { ui.close(); client?.close(); }
+    console.log('Starting',enabled.map(p=>p.name).join(', '),'on',config.server,'· Ctrl+C to stop');
+    await listen(config, async (p,text) => {
+      if (stop.signal.aborted) return false;
+      console.log(JSON.stringify({profile:p.name,agent:p.kind,mode:p.mode,model:p.model,cwd:p.cwd,text})
+        .replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'?'));
+      const word = p.mode === 'full-access' ? 'FULL ACCESS' : 'yes';
+      return await rl.question('Run and return the answer to '+config.server+'? Type '+word+': ',{signal:stop.signal}) === word;
+    },stop.signal);
+  } finally { rl.close(); }
 }
 
-main().catch(() => {
-  console.error('Connector stopped. Check the command, saved profile, server access and local agent installation. See README for recovery.');
-  process.exitCode ||= 1;
+main().catch(error => {
+  if (process.exitCode === 130) return;
+  const message = /^(Already paired|No profiles enabled|Run init first|Wrong server|Invalid (profile|config|agent)|Configuration already exists|Check bin and cwd|HTTP [0-9]{3})/.exec(error.message)?.[0]
+    || 'Check configuration, CLI compatibility, terminal and server access. See --help.';
+  if (json) show({ok:false,error:message});
+  else console.error(message);
+  process.exitCode = 1;
 });

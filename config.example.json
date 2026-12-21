@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "server": "https://whisper.bagzoid.com",
+  "device": "Laptop",
+  "agents": {
+    "website": {"kind":"codex","enabled":false,"bin":"codex","cwd":"~/Projects/Website","model":"default","mode":"read-only"},
+    "review": {"kind":"codex","enabled":false,"cwd":"~/Projects/Review","mode":"sandbox"},
+    "claude": {"enabled":false,"mode":"no-tools","cwd":"~/Projects/Website"},
+    "muse": {"enabled":false,"mode":"native","cwd":"~/Projects/Website"},
+    "antigravity": {"enabled":false,"bin":"agy","mode":"native","cwd":"~/Projects/Website"}
+  }
+}

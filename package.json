@@ -1,6 +1,6 @@
 {
   "name": "@bagzoid/whisper-connector",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "private": true,
   "description": "A local bridge for Whisper, Codex, Claude Code, Muse Code and Antigravity CLI",
   "license": "MIT",
@@ -15,7 +15,7 @@
     "bin/",
     "src/",
     "docs/",
-    "SECURITY.md"
+    "SECURITY.md", "AGENTS.md", "config.example.json", "config.schema.json"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",

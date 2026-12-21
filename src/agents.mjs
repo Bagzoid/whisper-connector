@@ -5,10 +5,10 @@ import { join } from 'node:path';
 
 export const agents = Object.freeze({ codex: 'codex', claude: 'claude', muse: 'muse', antigravity: 'agy' });
 
-function launch(kind, args, input, cwd, signal, timeout = 600000) {
+function launch(kind, args, input, cwd, signal, timeout = 600000, bin = agents[kind]) {
   if (!Object.hasOwn(agents, kind)) throw Error('Unsupported agent');
   return new Promise((resolve, reject) => {
-    const child = execFile(agents[kind], args, {
+    const child = execFile(bin, args, {
       cwd, timeout, signal, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024,
     }, (error, stdout) => error ? reject(Error('Local CLI failed')) : resolve(stdout));
     child.stdin.on('error', () => reject(Error('Input failed')));
@@ -16,14 +16,15 @@ function launch(kind, args, input, cwd, signal, timeout = 600000) {
   });
 }
 
-export async function doctor(kind, cwd) {
+export async function doctor(kind, cwd, {bin,model} = {}) {
   const args = kind === 'muse' ? ['exec', '--help'] : ['--help'];
-  const help = await launch(kind, args, '', cwd, undefined, 15000);
+  const help = await launch(kind, args, '', cwd, undefined, 15000, bin);
   const flags = {
     muse: ['--workspace', '--prompt-file', '--json', '--no-session-log'],
     claude: ['--tools', '--permission-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format'],
     antigravity: ['--input-format', '--output-format', '--disable-slash-commands'],
   };
+  if (model && model !== 'default') flags[kind].push('--model');
   if (!flags[kind].every(flag => help.includes(flag))) throw Error('Incompatible CLI');
 }
 
@@ -47,7 +48,7 @@ export function finalAnswer(kind, output) {
 }
 
 // One approved request per process. Never interpolate incoming text into a command line.
-export async function askOnce(kind, text, cwd, signal, execute = launch) {
+export async function askOnce(kind, text, cwd, signal, execute = launch, {bin,model} = {}) {
   if (!text.trim() || text.trimStart().startsWith('/')) throw Error('Expected a question');
   let temp;
   try {
@@ -65,7 +66,8 @@ export async function askOnce(kind, text, cwd, signal, execute = launch) {
       await writeFile(file, text, { flag: 'wx', mode: 0o600 });
       args = ['exec', '--workspace', cwd, '--json', '--no-session-log', '--prompt-file', file];
     } else throw Error('Unsupported agent');
-    return finalAnswer(kind, await execute(kind, args, input, cwd, signal));
+    if (model && model !== 'default') args.push('--model', model);
+    return finalAnswer(kind, await execute(kind, args, input, cwd, signal, 600000, bin));
   } finally {
     if (temp) await rm(temp, { recursive: true, force: true });
   }

@@ -1,104 +1,256 @@
-# Whisper Connector
+<p align="center">
+  <a href="https://whisper.bagzoid.com/app/welcome"><img src="docs/assets/whisper.png" width="88" height="88" alt="Whisper"></a>
+</p>
 
-**Ask a question from your phone. Choose Codex, Claude Code, Muse Code or Antigravity on your computer.**
+<h1 align="center">Whisper Connector</h1>
 
-[Explore Whisper](https://whisper.bagzoid.com/app/welcome) · [Try the offline demo](#try-the-offline-demo) · [Server protocol](docs/protocol.md) · [Security](SECURITY.md)
+<p align="center">
+  <strong>Ask from your phone. Get an answer from the agent on your computer.</strong>
+</p>
 
-> **Developer alpha 2** · Four local adapters · Node.js 22.12+ · MIT
->
-> The offline demo works without an account. Live use requires a compatible server with agent pairing enabled, a supported local CLI and a person at the terminal to approve each request. The public website does not guarantee access to this preview.
+<p align="center">
+  <a href="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml/badge.svg"></a>
+  <img alt="Alpha 3" src="https://img.shields.io/badge/release-alpha%203-704FD5">
+  <img alt="Node.js 22.12 or newer" src="https://img.shields.io/badge/Node.js-22.12%2B-357A52">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-605D70"></a>
+</p>
 
-## From a voice note to a conversation
+<p align="center">
+  <a href="https://whisper.bagzoid.com/app/welcome">Explore Whisper</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#agent-profiles">Agent profiles</a> ·
+  <a href="docs/protocol.md">API</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
 
-[Whisper](https://whisper.bagzoid.com/app/welcome) helps you capture spoken ideas and turn them into notes and tasks. We're building a way to ask a follow-up question about a project without copying the conversation between devices.
+[Whisper](https://whisper.bagzoid.com/app/welcome) turns spoken ideas into notes and tasks. This open-source bridge lets you choose a computer and an agent for a question. You review the request at that computer, and the final reply comes back to your phone.
 
-Imagine choosing **Laptop · Website** on your phone, asking “Which builds passed?” and following up with “Which was faster?” The connector keeps both questions in the same local Codex thread. A second computer can have its own pairing.
+> **Laptop · Website · Codex**<br>
+> **You** — Which build finished first?<br>
+> **Codex** — Build B took 9 seconds. Build A took 12.<br>
+> **You** — How much faster was it?<br>
+> **Codex** — Three seconds.
 
-This repository contains the part that runs on your computer. It receives **text** from a trusted server, asks for your approval and sends the final answer back. Voice capture, transcription and delivery to your phone belong to the client and server. They are outside this package.
+One computer can host several projects and agents with a single pairing. Codex keeps the conversation going. The other three adapters currently handle one question at a time.
 
-## Choose your agent
+## Quick start
 
-| Agent | Profile setting | What to test |
-| --- | --- | --- |
-| [Codex](https://developers.openai.com/codex/cli/) | `codex` (default) | Ask a follow-up in the same read-only thread |
-| [Claude Code](https://code.claude.com/docs/en/cli-reference) | `claude` | Ask a self-contained question with built-in tools disabled |
-| [Muse Code](https://dev.meta.ai/docs/muse-code/configuration) | `muse` | Ask one question via `muse exec` |
-| [Antigravity CLI](https://antigravity.google/docs/cli/headless/) | `antigravity` | Ask one question via `agy` |
+### 1. Try it offline
 
-**Experimental adapters:** Claude Code, Muse Code and Antigravity use a fresh process for every question. We tested their message formats with fixtures. Live account tests are pending. They do not inherit Codex's read-only policy. Use a disposable environment without private files or credentials beyond the chosen agent's sign-in. [Check what each agent can access](SECURITY.md).
+With Git and Node.js 22.12+ installed, run the scripted demo. It uses no account, network access or model credits.
 
-## Try the offline demo
-
-With Git and Node.js installed, run:
-
-```sh
+```bash
 git clone https://github.com/Bagzoid/whisper-connector.git
 cd whisper-connector
 npm run demo
 ```
 
-```text
-Offline demo • simulated server and agent
-You: Which builds passed?
-Agent: Both builds passed. A took 12 seconds and B took 9.
-You: Which one was faster?
-Agent: Build B was 3 seconds faster.
-```
+### 2. Find your agents
 
-The demo uses scripted replies. It makes no network requests, reads no project files and consumes no model credits. There are no runtime dependencies.
+Install from the local checkout. This alpha has no npm registry release or runtime dependencies.
 
-## Connect a test project
-
-Use a disposable project without secrets. Review [the trust model](SECURITY.md) first. You need the selected CLI on your PATH and a single-use pairing code from a trusted [compatible server](docs/protocol.md). A normal Whisper recording key cannot pair a computer.
-
-From the cloned repository, install the CLI locally on your machine using npm's global command location:
-
-```sh
+```bash
 npm install --global .
-cd /path/to/your/test-project
+cd ~/Projects/Website
+whisper-connector discover
+whisper-connector init
+```
+
+Replace the example folder with an **isolated test project**. Discovery looks for installed binaries without running them. Init creates a configuration with every profile disabled.
+
+<details>
+<summary><strong>Prefer to have your coding agent set this up?</strong></summary>
+
+Give your local agent this prompt from the cloned repository.
+
+> Read AGENTS.md. Discover installed agents and show me the paths you found. Ask which projects and permissions to use. Configure only the profiles I choose, run doctor and leave pairing to me.
+
+The [setup guide for agents](AGENTS.md) covers JSON output and non-interactive checks. Keep your pairing code out of chat.
+
+</details>
+
+### 3. Choose a profile
+
+Edit `~/.config/whisper-connector/config.json`. Set the device name, then enable the profiles you want. Here is a complete example for two projects on one computer.
+
+```json
+{
+  "version": 1,
+  "server": "https://whisper.bagzoid.com",
+  "device": "Laptop",
+  "agents": {
+    "website": {
+      "kind": "codex",
+      "enabled": true,
+      "cwd": "~/Projects/Website",
+      "mode": "read-only"
+    },
+    "writing": {
+      "kind": "claude",
+      "enabled": true,
+      "cwd": "~/Projects/Writing",
+      "mode": "no-tools"
+    }
+  }
+}
+```
+
+[All four agents](config.example.json) · [Configuration guide](docs/configuration.md) · [JSON Schema](config.schema.json)
+
+### 4. Pair and start
+
+> [!IMPORTANT]
+> Live use requires a compatible server with device pairing enabled. Access to the public Whisper welcome page does not grant access to this preview.
+
+```bash
 whisper-connector doctor
-whisper-connector setup laptop
-whisper-connector start laptop
+whisper-connector login
+whisper-connector start
 ```
 
-For another agent, create a separate profile with a matching pairing code. For example, to try Muse on the same laptop:
+1. On your phone, open **Dialogs → Pair computer**. Enter the ten-minute code at the login prompt on your computer.
+2. After starting the connector, reopen Dialogs. Choose a computer, profile and agent. Review the question before sending.
+3. At the terminal, check the project, permissions and question. Type `yes` to run the request and share the answer. Full access requires `FULL ACCESS` instead. Any other input declines it.
+4. Read the reply on your phone. Keep the computer awake and the terminal open. Press **Ctrl+C** to stop.
 
-```sh
-whisper-connector doctor muse
-whisper-connector setup laptop-muse muse
-whisper-connector start laptop-muse
+## Agent profiles
+
+| Agent | Executable | Conversation | Default permissions |
+| --- | --- | --- | --- |
+| [Codex](#codex) | `codex` | Resumable thread | Read-only |
+| [Claude Code](#claude-code) | `claude` | Single question | Built-in tools off |
+| [Muse Code](#muse-code) | `muse` | Single question | Local CLI policy |
+| [Antigravity](#antigravity) | `agy` | Single question | Local CLI policy |
+
+Each example below is an entry for the `agents` object. Change the project path before testing. Leave `model` at `default` to use your CLI's choice, or supply a model ID available to your account.
+
+### Codex
+
+**Continue a project conversation.** Ask which tests cover a feature, then ask a follow-up in the same thread. The connector checks the returned project and permission settings before sending a question.
+
+```json
+{
+  "website": {
+    "kind": "codex",
+    "enabled": true,
+    "cwd": "~/Projects/Website",
+    "mode": "read-only",
+    "model": "default"
+  }
+}
 ```
 
-For Claude Code use `setup laptop-claude claude`. For Antigravity use `setup laptop-agy antigravity`. Use the full command prefix `whisper-connector` each time. Run `whisper-connector status laptop-muse` to check the destination. Existing profiles keep using Codex. There is no automatic fallback between agents.
-
-1. **Doctor** checks the required CLI help flags for experimental adapters. For Codex it opens an empty read-only thread through [Codex App Server](https://learn.chatgpt.com/docs/app-server). It does not send a model prompt or verify billing.
-2. **Setup** asks for the server's HTTPS origin, a label and the pairing code. Check the displayed origin and project before confirming. The code is visible in the terminal during entry.
-3. **Start** runs in the foreground. Send a question from the paired client, read it in the terminal and type `yes` to authorize both model use and the return of the answer. Anything else declines that request. Your provider's limits or charges may apply.
-4. With Codex, ask a follow-up from the same client. Stop with **Ctrl+C**. Run `whisper-connector status laptop` to inspect the saved destination. Use a different profile for a different project.
-
-The package is available from this repository only. It has not been published to npm. The alpha has no background installer, automatic updates, QR pairing or unattended mode.
-
-## How it works
-
-```text
-Phone → Whisper or compatible server ← outbound HTTPS polling ← Connector
-                         ↑                                        ↕ stdio
-                         └──────────── final answer ─────────── Local CLI
+```bash
+whisper-connector doctor --profile website
 ```
 
-Each profile maps one server connection to one local project and agent. The server sees a random reference. The connector creates a fresh Codex thread at the first approved request and resumes the saved thread on subsequent launches. It never silently picks another conversation. The computer must be awake and online.
+[Codex permissions and thread recovery](docs/agents/codex.md) · [Codex CLI](https://developers.openai.com/codex/cli/)
 
-The connector opens no listening port. The server sees prompts and answers. Your agent may send project context to its configured provider. Read-only mode still allows reading data. Review [permissions, recovery and removal](SECURITY.md).
+### Claude Code
+
+**Work with the text you send.** Try dictating a rough idea and asking for a concise release note. The connector disables built-in tools and starts a fresh process for every request.
+
+```json
+{
+  "writing": {
+    "kind": "claude",
+    "enabled": true,
+    "cwd": "~/Projects/Writing",
+    "mode": "no-tools"
+  }
+}
+```
+
+```bash
+whisper-connector doctor --profile writing
+```
+
+[Claude Code setup](docs/agents/claude.md) · [CLI reference](https://code.claude.com/docs/en/cli-reference)
+
+### Muse Code
+
+**Ask one self-contained question.** Muse receives a temporary prompt file. Only the final answer from its terminal event is returned to Whisper.
+
+```json
+{
+  "research": {
+    "kind": "muse",
+    "enabled": true,
+    "cwd": "~/Projects/Research",
+    "mode": "native"
+  }
+}
+```
+
+```bash
+whisper-connector doctor --profile research
+```
+
+[Muse Code setup](docs/agents/muse.md) · [Configuration reference](https://dev.meta.ai/docs/muse-code/configuration)
+
+### Antigravity
+
+**Connect the local Antigravity CLI.** Its executable is called `agy`. The connector sends one structured message and waits for a successful final result. If discovery misses your installation, replace `agy` with its absolute path.
+
+```json
+{
+  "prototype": {
+    "kind": "antigravity",
+    "enabled": true,
+    "bin": "agy",
+    "cwd": "~/Projects/Prototype",
+    "mode": "native"
+  }
+}
+```
+
+```bash
+whisper-connector doctor --profile prototype
+```
+
+[Antigravity setup](docs/agents/antigravity.md) · [Headless mode](https://antigravity.google/docs/cli/headless/)
+
+> [!WARNING]
+> Native mode inherits local permissions. Muse and Antigravity may access files, run commands or use the network. Test in an isolated environment. The three single-question adapters have been tested with simulated responses. Live account tests are pending.
+
+## What stays on your computer?
+
+| Shared with the paired server | Kept by the connector locally |
+| --- | --- |
+| Computer label, profile names, agent kinds and routing IDs | Executable paths, project folders, model settings and permissions |
+| Questions and final replies | Provider credentials and actual Codex thread IDs |
+
+The connector uses one outbound HTTPS long poll per computer and opens no listening port. One request can run per computer at a time. Your agent may include project context in requests to its provider. Provider charges and limits may apply. [Read the security guide](SECURITY.md) before pairing.
+
+<details>
+<summary><strong>Manage profiles, disconnect or upgrade from Alpha 2</strong></summary>
+
+Stop the listener before editing the config. Restart to sync, or publish the new list without starting the listener.
+
+```bash
+whisper-connector status
+whisper-connector sync
+whisper-connector logout
+```
+
+Logout revokes the whole computer. Changing a profile's project, binary, permissions or model creates a new destination. A request never switches to another agent automatically.
+
+Alpha 2 profiles still support `start <profile>` and `status <profile>`. Device login creates a separate pairing. Revoke old tokens separately.
+
+</details>
 
 ## Development
 
-```sh
+```bash
 npm test
+npm run demo
 npm pack --dry-run
 ```
 
-Tests use synthetic data and simulated agent responses. A successful test run does not establish that a specific account or server is connected. To build your own integration, start with the [three HTTP endpoints](docs/protocol.md) and [offline example](src/demo.mjs).
+[Server protocol](docs/protocol.md) · [Troubleshooting](docs/troubleshooting.md) · [Report an issue](https://github.com/Bagzoid/whisper-connector/issues)
 
-Feedback on setup, session continuity and the protocol is welcome in [Issues](https://github.com/Bagzoid/whisper-connector/issues). Keep private prompts, credentials and security reports out of public issues.
+Keep credentials, personal prompts and security reports out of public issues.
 
-[MIT license](LICENSE) · Independent project by Bagzoid.
+---
+
+[MIT license](LICENSE) · An independent project by [Bagzoid](https://github.com/Bagzoid)

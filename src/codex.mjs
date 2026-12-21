@@ -45,13 +45,13 @@ export function connect(child) {
   return { events, request, close, initialized: () => write({ method: 'initialized' }) };
 }
 
-export async function openCodex(cwd) {
-  const client = connect(spawn('codex', ['app-server'], {
+export async function openCodex(cwd, bin = 'codex') {
+  const client = connect(spawn(bin, ['app-server'], {
     cwd, stdio: ['pipe', 'pipe', 'ignore'],
   }));
   try {
     await client.request('initialize', {
-      clientInfo: { name: 'whisper-connector', version: '0.1.0-alpha.2' },
+      clientInfo: { name: 'whisper-connector', version: '0.1.0-alpha.3' },
       capabilities: { experimentalApi: false },
     });
     client.initialized();
@@ -62,18 +62,29 @@ export async function openCodex(cwd) {
   }
 }
 
-export async function openThread(client, cwd, threadId) {
+function policy({mode = 'read-only', cwd} = {}) {
+  if (mode === 'read-only') return ['read-only', {type:'readOnly',networkAccess:false}];
+  if (mode === 'sandbox' && cwd) return ['workspace-write', {type:'workspaceWrite',writableRoots:[cwd],
+    networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}];
+  if (mode === 'full-access') return ['danger-full-access', {type:'dangerFullAccess'}];
+  throw Error('Unsupported Codex policy');
+}
+
+export async function openThread(client, cwd, threadId, options = {}) {
+  const [sandbox, expected] = policy({...options,cwd});
+  const model = options.model === 'default' ? undefined : options.model;
   const result = await client.request(threadId ? 'thread/resume' : 'thread/start', {
-    cwd, sandbox: 'read-only', approvalPolicy: 'never', ...(threadId ? { threadId } : {}),
+    cwd, sandbox, ...(model ? {model} : {}), approvalPolicy: 'never', ...(threadId ? { threadId } : {}),
   });
   const id = result.thread?.id;
   if (!id || (threadId && id !== threadId) || result.cwd !== cwd ||
-      result.sandbox?.type !== 'readOnly' || result.sandbox.networkAccess ||
+      result.sandbox?.type !== expected.type || (expected.networkAccess === false && result.sandbox.networkAccess !== false) ||
+      (model && result.model !== model) ||
       result.approvalPolicy !== 'never') throw new Error('Unexpected thread or permissions');
   return id;
 }
 
-export async function ask(client, threadId, text, timeout = 600000) {
+export async function ask(client, threadId, text, timeout = 600000, options = {}) {
   // Notifications can share a stdout chunk with the turn/start response.
   const early = [];
   let turnId, answer, finish;
@@ -96,7 +107,7 @@ export async function ask(client, threadId, text, timeout = 600000) {
   try {
     const result = await client.request('turn/start', {
       threadId, input: [{ type: 'text', text, text_elements: [] }],
-      sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never',
+      sandboxPolicy: policy(options)[1], approvalPolicy: 'never',
     });
     turnId = result.turn?.id;
     if (!turnId) throw new Error('Missing turn');

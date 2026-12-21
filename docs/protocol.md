@@ -1,4 +1,17 @@
-# Implement a compatible server
+# Device protocol v1
+
+Use HTTPS and POST JSON. Responses include `ok: true` on success. Never redirect bearer requests. A server may disable these routes entirely. The device token is independent of audio upload keys.
+
+1. An authenticated user requests `POST /app/agents/pairing` with CSRF protection and `{"kind":"device"}`. Show the short-lived single-use code only to that user.
+2. `/api/v1/connectors/pair` accepts `{"label":"Laptop","code":"ONE_TIME_CODE"}` and returns `{"ok":true,"kind":"device","connectionId":"ID","token":"SECRET"}`. Store a hash server-side. Subsequent calls require `Authorization: Bearer SECRET` and the connectionId in the body.
+3. `/api/v1/connectors/sync` replaces the complete profile list. Send `profiles` as an array of up to 32 unique destinations, for example `["codex.website.12345678-1234-4123-a123-123456789abc"]`. Each combines the agent kind, profile name and local random UUID. Removed routes invalidate pending work. An empty list removes all destinations.
+4. The phone lists devices via `GET /app/agents` and sends a turn with an exact `connectionId` and `threadRef`. One question may be queued or running per device. Missing, stale or unknown device routes must fail.
+5. `/api/v1/connectors/poll` waits up to 20 seconds for a job, returning `{"ok":true,"job":null}` when idle. A job contains id, connectionId, threadRef and text. The local operator must approve each request.
+6. `/api/v1/connectors/result` accepts connectionId, turnId and either status answered with text or status failed with errorCode. Reject revoked, cancelled and duplicate results. The limits below also apply to v1.
+7. `/api/v1/connectors/revoke` invalidates the device and all its routes. The authenticated owner can also revoke via `/app/agents/revoke`.
+
+## Legacy single-agent protocol
+
 
 All routes use POST with JSON over HTTPS. The configured URL is an origin without a path. Redirects are rejected. Success responses contain `"ok": true`. All IDs and tokens below are placeholders.
 
