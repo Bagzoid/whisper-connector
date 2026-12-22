@@ -19,7 +19,13 @@ function launch(kind, args, input, cwd, signal, timeout = 600000, bin = agents[k
 
 export async function doctor(kind, cwd, {bin,model,session} = {}) {
   const args = kind === 'muse' ? ['exec', '--help'] : ['--help'];
-  const help = await launch(kind, args, '', cwd, undefined, 15000, bin);
+  // agy 1.5.x печатает --help в stderr (stdout пуст) — для проверки флагов
+  // собираем оба потока; runtime-парсинг launch() не трогаем.
+  const help = await new Promise((resolve, reject) => {
+    const cmd = bin || agents[kind];
+    execFile(cmd, args, { cwd, timeout: 15000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout, stderr) => error ? reject(Error('Local CLI failed')) : resolve(String(stdout) + String(stderr)));
+  });
   const flags = {
     muse: ['--workspace', '--prompt-file', '--json', '--no-session-log'],
     claude: ['--tools', '--permission-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format'],
