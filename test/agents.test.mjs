@@ -8,6 +8,7 @@ const outputs = {
   claude: { type: 'result', subtype: 'success', result: 'final' },
   muse: { payload: { kind: 'run_terminal', text: 'final' } },
   antigravity: { event: 'result', result: { status: 'SUCCESS', response: 'final' } },
+  opencode: { type: 'text', sessionID: 'ses_abcdefghijklmnopqrstuv', part: { type: 'text', text: 'final' } },
 };
 for (const kind of Object.keys(outputs)) {
   test(kind + ' pairs explicitly and returns only the final message', async () => {
@@ -32,9 +33,14 @@ for (const kind of Object.keys(outputs)) {
       } else if (kind === 'claude') {
         assert.equal(input, question);
         assert.equal(args[args.indexOf('--tools') + 1], '');
-      } else {
+      } else if (kind === 'antigravity') {
         assert.equal(agents[kind], 'agy');
         assert.equal(JSON.parse(input).message.content, question);
+      } else {
+        assert.equal(agents[kind], 'opencode');
+        assert.equal(args[0], 'run');
+        assert.equal(args[args.indexOf('--format') + 1], 'json');
+        assert.equal(input, question);
       }
       return (kind === 'claude' ? '' : '{"event":"internal","text":"private"}\n') + JSON.stringify(outputs[kind]);
     }
@@ -54,6 +60,14 @@ test('errors and ambiguous results never become answers', async () => {
   assert.throws(() => finalAnswer('claude', JSON.stringify({...outputs.claude,is_error:true})));
   assert.throws(() => finalAnswer('antigravity', '{"event":"result","result":{"status":"ERROR","response":"x"}}'));
   assert.throws(() => finalAnswer('muse', [outputs.muse,outputs.muse].map(o=>JSON.stringify(o)).join('\n')));
+  assert.throws(() => finalAnswer('opencode', '{"type":"error","error":{"message":"boom"}}'));
+  // Только текст последнего шага, промежуточный не попадает в ответ.
+  assert.equal(finalAnswer('opencode', [
+    '{"type":"step_start","sessionID":"ses_abcdefghijklmnopqrstuv"}',
+    '{"type":"text","part":{"text":"draft "}}',
+    '{"type":"step_start","sessionID":"ses_abcdefghijklmnopqrstuv"}',
+    '{"type":"text","part":{"text":"final"}}',
+  ].join('\n')), 'final');
   await assert.rejects(askOnce('shell','hello','/project'));
 });
 
@@ -69,7 +83,7 @@ test('starts the selected executable and reads only final output', {skip: proces
   for (const [kind, result] of Object.entries(outputs)) {
     const source = `#!/usr/bin/env node
 const args = process.argv.slice(2);
-if (args.includes('--help')) console.log('--workspace --prompt-file --json --no-session-log --tools --permission-mode --strict-mcp-config --no-session-persistence --output-format --input-format --disable-slash-commands');
+if (args.includes('--help')) console.log('--workspace --prompt-file --json --no-session-log --tools --permission-mode --strict-mcp-config --no-session-persistence --output-format --input-format --disable-slash-commands --format --session --model --continue');
 else {
   let input = require('node:fs').readFileSync(args.includes('--prompt-file') ? args.at(-1) : 0, 'utf8');
   if (args.includes('--input-format')) input = JSON.parse(input).message.content;

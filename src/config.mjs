@@ -15,6 +15,7 @@ export const modes = {
   claude: ['no-tools'],
   muse: ['native'],
   antigravity: ['native'],
+  opencode: ['native'],
 };
 export function savePrivate(value) {
   mkdirSync(privateDir, {recursive:true, mode:0o700});

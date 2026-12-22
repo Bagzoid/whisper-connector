@@ -23,7 +23,7 @@ Options: --json, --non-interactive for setup commands. Start supports --non-inte
 Session per profile: persistent (v2 default) or temporary (independent requests).
 Config v2: confirm defaults to false. Set confirm: true per profile for terminal review.
 Config v1 keeps manual review unless confirm is explicitly false.
-Profiles: codex, claude, muse, antigravity. See AGENTS.md and config.schema.json.
+Profiles: codex, claude, muse, antigravity, opencode. See AGENTS.md and config.schema.json.
 Legacy: setup [profile] [agent], start <profile>, status <profile>, doctor <agent>.`;
 function show(data) {
   if (json) console.log(JSON.stringify(data));

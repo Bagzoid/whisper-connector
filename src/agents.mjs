@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export const agents = Object.freeze({ codex: 'codex', claude: 'claude', muse: 'muse', antigravity: 'agy' });
+export const agents = Object.freeze({ codex: 'codex', claude: 'claude', muse: 'muse', antigravity: 'agy', opencode: 'opencode' });
 
 function launch(kind, args, input, cwd, signal, timeout = 600000, bin = agents[kind]) {
   if (!Object.hasOwn(agents, kind)) throw Error('Unsupported agent');
@@ -18,7 +18,7 @@ function launch(kind, args, input, cwd, signal, timeout = 600000, bin = agents[k
 }
 
 export async function doctor(kind, cwd, {bin,model,session} = {}) {
-  const args = kind === 'muse' ? ['exec', '--help'] : ['--help'];
+  const args = kind === 'muse' ? ['exec', '--help'] : kind === 'opencode' ? ['run', '--help'] : ['--help'];
   // agy 1.5.x печатает --help в stderr (stdout пуст) — для проверки флагов
   // собираем оба потока; runtime-парсинг launch() не трогаем.
   const help = await new Promise((resolve, reject) => {
@@ -30,8 +30,9 @@ export async function doctor(kind, cwd, {bin,model,session} = {}) {
     muse: ['--workspace', '--prompt-file', '--json', '--no-session-log'],
     claude: ['--tools', '--permission-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format'],
     antigravity: ['--input-format', '--output-format', '--disable-slash-commands'],
+    opencode: ['--format', '--session', '--model', '--continue'],
   };
-  if (session === 'persistent') flags[kind].push({claude:'--resume',muse:'--session-id',antigravity:'--conversation'}[kind]);
+  if (session === 'persistent') flags[kind].push({claude:'--resume',muse:'--session-id',antigravity:'--conversation',opencode:'--session'}[kind]);
   if (model && model !== 'default') flags[kind].push('--model');
   if (!flags[kind].every(flag => help.includes(flag))) throw Error('Incompatible CLI');
 }
@@ -55,6 +56,14 @@ function parseReply(kind, output) {
       const results = events.filter(e => e.event === 'result');
       id = results[0]?.result?.conversation_id;
       if (results.length === 1 && results[0].result?.status === 'SUCCESS') answer = results[0].result.response;
+    } else if (kind === 'opencode') {
+      // opencode run --format json: события text/step_start/step_finish с
+      // sessionID вида ses_…; финальный ответ — текст последнего шага.
+      id = events.find(e => e.sessionID)?.sessionID;
+      if (!events.some(e => e.type === 'error')) {
+        const lastStep = events.reduce((acc, e, i) => e.type === 'step_start' ? i : acc, -1);
+        answer = events.slice(lastStep + 1).filter(e => e.type === 'text').map(e => e.part?.text || '').join('');
+      }
     }
   }
   if (typeof answer !== 'string' || !answer.trim()) throw Error('Missing final answer');
@@ -64,7 +73,7 @@ function parseReply(kind, output) {
 export function lostThread() {
   return Object.assign(Error('Cannot verify agent session'),{code:'thread_lost'});
 }
-const validId = id => typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
+const validId = id => typeof id === 'string' && (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) || /^ses_[A-Za-z0-9]{10,64}$/.test(id));
 
 // One approved request per process. Never interpolate incoming text into a command line.
 export async function askOnce(kind, text, cwd, signal, execute = launch, options = {}) {
@@ -90,6 +99,11 @@ export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model,
       args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--disable-slash-commands'];
       if (resume) args.push('--conversation',previous);
       input = JSON.stringify({ event: 'user', message: { content: text } }) + '\n';
+    } else if (kind === 'opencode') {
+      // Без --auto: неинтерактивный run сам отклоняет запросы разрешений.
+      args = ['run', '--format', 'json'];
+      if (resume) args.push('--session',previous);
+      input = text;
     } else if (kind === 'muse') {
       temp = await mkdtemp(join(tmpdir(), 'whisper-muse-'));
       const file = join(temp, 'question.txt');

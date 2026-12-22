@@ -17,7 +17,7 @@ All routes use POST with JSON over HTTPS. The configured URL is an origin withou
 
 ### 1. Pair
 
-Choose an agent explicitly when creating the pairing code. Whisper accepts a JSON body such as `{"kind":"muse"}` at the authenticated `/app/agents/pairing` endpoint with CSRF protection. Supported values are `codex`, `claude`, `muse` and `antigravity`. Missing kind means Codex for legacy clients. Bind the code to that choice. Verify the kind at claim before consuming the code and return it in the response. The connector refuses a mismatch. A job never selects the agent.
+Choose an agent explicitly when creating the pairing code. Whisper accepts a JSON body such as `{"kind":"muse"}` at the authenticated `/app/agents/pairing` endpoint with CSRF protection. Supported values are `codex`, `claude`, `muse`, `antigravity` and `opencode`. Missing kind means Codex for legacy clients. Bind the code to that choice. Verify the kind at claim before consuming the code and return it in the response. The connector refuses a mismatch. A job never selects the agent.
 
 Example for Muse:
 

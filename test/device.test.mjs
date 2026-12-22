@@ -28,7 +28,7 @@ test('init never overwrites config, JSON status does not leak secrets or forward
   assert.ok(configPath.startsWith(home));
   assert.throws(()=>cli('init'));
   assert.equal(cli('status').paired,false);
-  assert.equal(cli('discover').length,4);
+  assert.equal(cli('discover').length,5);
   assert.deepEqual(cli('doctor'),[]);
   const script=`import {login,loadDevice,logout} from './src/device.mjs';
   const server='https://whisper.bagzoid.com';

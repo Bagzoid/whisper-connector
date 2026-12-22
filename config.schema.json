@@ -17,7 +17,7 @@
           "session":{"enum":["persistent","temporary"],"description":"v2 defaults to persistent. v1 keeps the previous agent default."},
           "confirm":{"type":"boolean","description":"Require terminal review. Defaults to false in v2 and true in v1."},
           "enabled":{"type":"boolean","default":false},
-          "kind":{"enum":["codex","claude","muse","antigravity"]},
+          "kind":{"enum":["codex","claude","muse","antigravity","opencode"]},
           "mode":{"enum":["read-only","sandbox","full-access","no-tools","native"]},
           "bin":{"type":"string","minLength":1},
           "cwd":{"type":"string","minLength":1},
