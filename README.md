@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml/badge.svg"></a>
-  <img alt="Alpha 5" src="https://img.shields.io/badge/release-alpha%205-704FD5">
+  <img alt="Alpha 6" src="https://img.shields.io/badge/release-alpha%206-704FD5">
   <img alt="Node.js 22.12 or newer" src="https://img.shields.io/badge/Node.js-22.12%2B-357A52">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-605D70"></a>
 </p>
@@ -136,6 +136,7 @@ Config v2 defaults to `"session": "persistent"`. Set `"session": "temporary"` to
 | [Claude Code](#claude-code) | `claude` | Resumable · experimental | Built-in tools off |
 | [Muse Code](#muse-code) | `muse` | Resumable · experimental | Local CLI policy |
 | [Antigravity](#antigravity) | `agy` | Resumable · experimental | Local CLI policy |
+| [OpenCode](#opencode) | `opencode` | Resumable · experimental | Local CLI policy |
 
 Each example below is an entry for the `agents` object. Change the project path before testing. Leave `model` at `default` to use your CLI's choice, or supply a model ID available to your account.
 
@@ -224,6 +225,28 @@ whisper-connector doctor --profile prototype
 ```
 
 [Antigravity setup](docs/agents/antigravity.md) · [Headless mode](https://antigravity.google/docs/cli/headless/)
+
+### OpenCode
+
+**Run OpenCode non-interactively.** The connector sends the question on stdin to `opencode run --format json` and returns the text of the final step. Set `bin` to an absolute path if discovery misses your installation. The server must accept the `opencode` route kind; upgrade it before enabling this profile.
+
+```json
+{
+  "sandbox": {
+    "kind": "opencode",
+    "enabled": true,
+    "bin": "opencode",
+    "cwd": "~/Projects/Sandbox",
+    "mode": "native"
+  }
+}
+```
+
+```bash
+whisper-connector doctor --profile sandbox
+```
+
+[OpenCode setup](docs/agents/opencode.md) · [OpenCode CLI](https://opencode.ai/docs/cli/)
 
 > [!WARNING]
 > Native mode inherits local permissions. Muse and Antigravity may access files, run commands or use the network. Test in an isolated environment. The three experimental adapters have been tested with simulated responses. Live account tests are pending.

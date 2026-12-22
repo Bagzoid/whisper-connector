@@ -73,7 +73,7 @@ test('README profile examples are valid and each profile command names its own e
   const md = readFileSync(new URL('../README.md',import.meta.url),'utf8');
   const blocks = [...md.matchAll(/```json\n([\s\S]*?)```/g)].map(m=>JSON.parse(m[1]));
   assert.equal(validate(blocks[0]).profiles.length,2);
-  assert.equal(blocks.length,5);
+  assert.equal(blocks.length,6);
   for (const agents of blocks.slice(1)) {
     const [p] = validate({...sample,agents}).profiles;
     assert.ok(md.includes('whisper-connector doctor --profile '+p.name));

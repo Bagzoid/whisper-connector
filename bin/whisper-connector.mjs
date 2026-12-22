@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 const json = args.includes('--json');
 const unattended = args.includes('--non-interactive');
 const [command, ...rest] = args.filter(x => !['--json','--non-interactive'].includes(x));
-const help = `Whisper Connector • Alpha 5
+const help = `Whisper Connector • Alpha 6
   init       Create disabled profiles in ~/.config/whisper-connector/config.json
   discover   Locate supported CLIs without running them
   doctor     Check enabled profiles without a model prompt (optional --profile NAME)

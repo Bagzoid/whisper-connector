@@ -15,6 +15,7 @@ Run `whisper-connector init` from the project folder. Use the [example](../confi
 | [Claude Code](agents/claude.md) | no-tools | — |
 | [Muse Code](agents/muse.md) | native | — |
 | [Antigravity](agents/antigravity.md) | native | — |
+| [OpenCode](agents/opencode.md) | native | — |
 
 Stop the listener before editing. Run doctor and restart to sync. If all profiles are disabled, run `sync` explicitly to withdraw them. A new route starts a new conversation. Reopen Dialogs to refresh the list.
 
