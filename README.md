@@ -38,7 +38,7 @@
 > **You** — How much faster was it?<br>
 > **Codex** — Three seconds.
 
-One computer can host several projects and agents with a single pairing. Each profile can keep one active conversation across restarts. Session support for Claude Code, Muse Code and Antigravity is experimental.
+One computer can host several projects and agents with a single pairing. Each profile can keep one active conversation across restarts. Session support for Claude Code, Muse Code, Antigravity and OpenCode is experimental.
 
 ## Quick start
 
@@ -103,7 +103,7 @@ Edit `~/.config/whisper-connector/config.json`. Set the device name, then enable
 }
 ```
 
-[All four agents](config.example.json) · [Configuration guide](docs/configuration.md) · [JSON Schema](config.schema.json)
+[All five agents](config.example.json) · [Configuration guide](docs/configuration.md) · [JSON Schema](config.schema.json)
 
 ### 4. Pair and start
 
@@ -228,7 +228,7 @@ whisper-connector doctor --profile prototype
 
 ### OpenCode
 
-**Run OpenCode non-interactively.** The connector sends the question on stdin to `opencode run --format json` and returns the text of the final step. Set `bin` to an absolute path if discovery misses your installation. The server must accept the `opencode` route kind; upgrade it before enabling this profile.
+**Run OpenCode non-interactively.** The connector sends the question on stdin to `opencode run --format json` and returns the text of the final step. Set `bin` to an absolute path if discovery misses your installation. The server must accept the `opencode` route kind (Whisper 0.6.6 and newer; older servers rejected these profiles with HTTP 403 at sync); upgrade it before enabling this profile.
 
 ```json
 {
@@ -237,7 +237,8 @@ whisper-connector doctor --profile prototype
     "enabled": true,
     "bin": "opencode",
     "cwd": "~/Projects/Sandbox",
-    "mode": "native"
+    "mode": "native",
+    "session": "temporary"
   }
 }
 ```
@@ -249,7 +250,7 @@ whisper-connector doctor --profile sandbox
 [OpenCode setup](docs/agents/opencode.md) · [OpenCode CLI](https://opencode.ai/docs/cli/)
 
 > [!WARNING]
-> Native mode inherits local permissions. Muse and Antigravity may access files, run commands or use the network. Test in an isolated environment. The three experimental adapters have been tested with simulated responses. Live account tests are pending.
+> Native mode inherits local permissions. Muse, Antigravity and OpenCode may access files, run commands or use the network. Test in an isolated environment. The four experimental adapters have been tested with simulated responses. Live account tests are pending.
 
 ## What stays on your computer?
 

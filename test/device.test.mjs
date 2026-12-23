@@ -10,7 +10,7 @@ import { openThread } from '../src/codex.mjs';
 
 const sample = JSON.parse(readFileSync(new URL('../config.example.json',import.meta.url)));
 test('strict config, explicit binary paths, disabled profiles and missing binaries', () => {
-  assert.equal(validate(sample).profiles.length,5);
+  assert.equal(validate(sample).profiles.length,6);
   assert.equal(binary(process.execPath,''),process.execPath);
   const local = a => validate({...sample, agents:{custom:{kind:'muse',enabled:true,...a}}});
   for (const bad of [{mode:'full-access'},{kind:'shell'},{bin:'../file'},{cwd:'relative'},{model:'--flag'},{args:[]}])

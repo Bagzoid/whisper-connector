@@ -16,7 +16,8 @@ The agent is selected locally at setup and must match the pairing code. A server
 - Claude Code reads stdin. The adapter requests no built-in tools, strict MCP configuration, the dontAsk permission mode and, for temporary profiles, no session persistence. Installed hooks and managed settings may still apply.
 - Muse reads a temporary owner-only prompt file. The connector removes it after the process finishes. A crash can leave a file behind. Muse returns a terminal event in its JSON log.
 - Antigravity reads a single JSON message from stdin. The connector disables slash commands and reads the final result event.
-- Muse and Antigravity use their local permission policies. Depending on your settings they may read or change files, execute commands or access the network. Test in an isolated account or VM. Review your permissions, workspace instructions, plugins and connected tools before enabling a profile. Neither adapter requests a permission bypass.
+- OpenCode reads the question from stdin via `opencode run --format json`. The connector does not pass `--auto`, so non-interactive runs decline permission requests instead of approving them; the final step's text is returned and any error event fails the turn.
+- Muse, Antigravity and OpenCode use their local permission policies. Depending on your settings they may read or change files, execute commands or access the network. Test in an isolated account or VM. Review your permissions, workspace instructions, plugins and connected tools before enabling a profile. None of these adapters requests a permission bypass.
 
 ## Storage and removal
 
