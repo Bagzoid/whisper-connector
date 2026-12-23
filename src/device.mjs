@@ -55,7 +55,7 @@ export function destinations(profiles, saved) {
 const health = new WeakMap();
 const unavailable = new WeakSet();
 export function report(state, profiles) {
-  return {version:pkg.version,details:profiles.map((p,i)=>({
+  return {chatVersion:1,version:pkg.version,details:profiles.map((p,i)=>({
     ref:state.profiles[i].ref,mode:p.mode,confirm:p.confirm,...health.get(p)
   }))};
 }
@@ -111,10 +111,18 @@ export async function pollOnce({state,profiles}, confirm, answer, send = deviceP
     return;
   }
   const route = state.profiles[index], profile = profiles[index];
+  const multi=job.chatId!==undefined||job.chatMode!==undefined;
+  if(multi&&(!validChat(job.chatId,job.chatMode)||profile.session!=='persistent'&&job.chatMode!=='start')){
+    await send(server,'result',{connectionId,turnId:job.id,status:'failed',errorCode:'invalid_job'},token);
+    return;
+  }
+  let title;
   await run({...state,threadRef:route.ref}, text=>!signal?.aborted && (profile.confirm === false || confirm(profile,text,job.newDialog)), async text=>{
     try {
       if (unavailable.has(profile)) throw failure(health.get(profile).issue);
-      const result = await answer(profile,route,text,job.newDialog);
+      const result = await answer(profile,route,text,job.newDialog,multi?{
+        chatId:job.chatId,mode:job.chatMode,onTitle:value=>{title=value}
+      }:undefined);
       const info = health.get(profile) || {};
       delete info.issue;
       if (info.auth==='required') delete info.auth;
@@ -129,13 +137,29 @@ export async function pollOnce({state,profiles}, confirm, answer, send = deviceP
       throw error;
     }
   },
-    (_,action,body)=>action === 'jobs/next' ? {job} : send(server,'result',body,token),true);
+    (_,action,body)=>{
+      if(action==='jobs/next')return {job};
+      if(body.status==='answered'&&title&&Buffer.byteLength(JSON.stringify({...body,title}))<=65536)body.title=title;
+      return send(server,'result',body,token);
+    },true);
+}
+
+function validChat(id,mode){
+  return typeof id==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)&&['start','resume','restore','adopt'].includes(mode);
 }
 
 // Commit a new binding only after a successful turn. The server cannot supply a native ID.
-export async function answerTurn(state,p,route,text,newDialog,signal,execute,save=savePrivate) {
+export async function answerTurn(state,p,route,text,newDialog,signal,execute,save=savePrivate,chat) {
+  if(chat&&!validChat(chat.chatId,chat.mode))throw lostThread();
   const persistent = p.session === 'persistent';
-  const previous = persistent && !newDialog ? route.threadId : undefined;
+  let previous = persistent && !newDialog ? route.threadId : undefined;
+  if(chat){
+    previous=route.chats?.[chat.chatId];
+    if(chat.mode==='adopt')previous ||= route.threadId;
+    if(chat.mode==='restore'||chat.mode==='start')previous=undefined;
+    else if(!previous)throw lostThread();
+  }
+  let title;
   let answer, id;
   if (p.kind !== 'codex') {
     ({answer,id} = await askSession(p.kind,text,p.cwd,signal,execute,p,previous));
@@ -147,12 +171,30 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
       catch (error) { if (previous && !failures.has(error.code)) throw lostThread(); throw error; }
       try { answer = await ask(client,id,text,600000,p); }
       finally { if (!signal.aborted) await inspectCodex(client,p); }
+      if(chat&&persistent&&!signal.aborted){
+        try{
+          const {thread}=await client.request('thread/read',{threadId:id,includeTurns:false});
+          if(thread?.id===id&&typeof thread.name==='string'&&thread.name!==id&&thread.name.length<=80)
+            title=thread.name.trim();
+        }catch{} // Optional display metadata cannot invalidate an answer.
+      }
     } finally {
       signal.removeEventListener('abort',client.close);
       client.close();
     }
   }
-  if (persistent && id !== route.threadId) {
+  if(chat&&persistent){
+    if(!id||(previous&&id!==previous))throw lostThread();
+    if(route.chats?.[chat.chatId]!==id){
+      const backup={...route};
+      route.chats={...route.chats,[chat.chatId]:id};
+      if(chat.mode==='adopt')delete route.threadId;
+      try{save(state)}catch(error){
+        delete route.chats;Object.assign(route,backup);throw error;
+      }
+    }
+    if(title)chat.onTitle?.(title);
+  } else if (persistent && id !== route.threadId) {
     route.threadId = id;
     save(state);
   }
@@ -164,7 +206,7 @@ export async function listen(config, confirm, signal) {
   if (!session.profiles.length) throw Error('No profiles enabled');
   if (session.unavailable.length) console.warn('Unavailable until restart:',session.unavailable.join(', '));
   while (!signal.aborted) {
-    await pollOnce(session, confirm, (p,route,text,newDialog) =>
-      answerTurn(session.state,p,route,text,newDialog,signal),devicePost,signal);
+    await pollOnce(session, confirm, (p,route,text,newDialog,chat) =>
+      answerTurn(session.state,p,route,text,newDialog,signal,undefined,savePrivate,chat),devicePost,signal);
   }
 }

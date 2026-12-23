@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml/badge.svg"></a>
-  <img alt="Alpha 7" src="https://img.shields.io/badge/release-alpha%207-704FD5">
+  <img alt="Alpha 8" src="https://img.shields.io/badge/release-alpha%208-704FD5">
   <img alt="Node.js 22.12 or newer" src="https://img.shields.io/badge/Node.js-22.12%2B-357A52">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-605D70"></a>
 </p>
@@ -38,7 +38,7 @@
 > **You** — How much faster was it?<br>
 > **Codex** — Three seconds.
 
-One computer can host several projects and agents with a single pairing. Each profile can keep one active conversation across restarts. Session support for Claude Code, Muse Code, Antigravity and OpenCode is experimental.
+One computer can host several projects and agents with a single pairing. Each persistent profile can keep multiple independent chats across restarts. Session support for Claude Code, Muse Code, Antigravity and OpenCode is experimental.
 
 ## Quick start
 
@@ -124,11 +124,11 @@ whisper-connector start
 
 ## Agent status
 
-Whisper 0.7 shows connected computers and profile checks in **Devices**. **Agents** keeps the conversation and offers a preview before any retry. One failed turn does not stop other profiles. A profile that fails startup checks stays unavailable until you fix it and restart the connector. See [troubleshooting](docs/troubleshooting.md).
+Whisper 0.8 shows connected computers and profile checks in **Devices**. **Agents** keeps the conversation. Dictation and retries put editable text in the composer. Press the send arrow to submit it. One failed turn does not stop other profiles. A profile that fails startup checks stays unavailable until you fix it and restart the connector. See [troubleshooting](docs/troubleshooting.md).
 
 ## Continue a conversation
 
-With Alpha 7 and a compatible server, select the same computer and profile to ask a follow-up. Choose **Start a new conversation** before sending a question to start fresh. This switches the active session after a successful turn. Earlier replies remain in Whisper history. Previously opened desktop chats are not imported.
+With Whisper 0.8 and Alpha 8, tap an agent to choose a chat or start a new one. Tap a recent chat to resume that specific conversation. Switch projects without losing your place. Previously opened desktop chats are not imported. If the local session is gone, you can review an excerpt before sending it to a new session. Voice shortcuts can also send directly to a chosen destination without phone preview. Check your profile permissions before enabling them.
 
 Config v2 defaults to `"session": "persistent"`. Set `"session": "temporary"` to ask independent questions. [Session settings and upgrades](docs/configuration.md#sessions).
 

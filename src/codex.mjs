@@ -34,7 +34,7 @@ export function connect(child) {
     return new Promise((resolve, reject) => {
       if (closed) return reject(new Error('Disconnected'));
       const id = ++seq;
-      const optional = method==='account/read' || method==='account/rateLimits/read';
+      const optional = method==='thread/read' || method==='account/read' || method==='account/rateLimits/read';
       const timer = setTimeout(() => {
         requests.delete(id);
         reject(failure('timeout'));

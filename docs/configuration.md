@@ -29,7 +29,7 @@ New v2 configs default to automatic. Existing v1 configs default to manual. To m
 
 ## Sessions
 
-Each enabled profile owns one active session. Config v2 defaults to persistent for all agents. With v1, Codex defaults to persistent and the other agents to temporary. Set the profile's session field explicitly to override this. Updating confirmation, mode, project, executable, model or session policy changes the destination. Refresh Agents after sync. Upgrade the server before starting Alpha 5.
+Alpha 8 stores an independent local session for each persistent Whisper chat. Config v2 defaults to persistent for all agents. With v1, Codex defaults to persistent and the other agents to temporary. Set the profile's session field explicitly to override this. Updating confirmation, mode, project, executable, model or session policy changes the destination. Refresh Agents after sync. Update the server before starting Alpha 8.
 
-- **persistent** reuses the saved local session ID after a restart. A failed resume never retries as a fresh prompt. Check the CLI and account, or select Start a new conversation before sending the next question. Previous history can still be read but cannot be resumed through the new conversation.
+- **persistent** reuses the saved local session for the selected chat after a restart. Missing bindings fail closed. Start a new chat or review a short excerpt in Whisper to restore context. Only the most recent legacy session can be adopted.
 - **temporary** starts a separate context on each turn. The provider or local CLI may retain records. Whisper still keeps question and reply history.

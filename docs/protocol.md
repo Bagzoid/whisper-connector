@@ -10,6 +10,17 @@ Use HTTPS and POST JSON. Responses include `ok: true` on success. Never redirect
 6. `/api/v1/connectors/result` accepts connectionId, turnId and either status answered with text or status failed with errorCode. Reject revoked, cancelled and duplicate results. The limits below also apply to v1.
 7. `/api/v1/connectors/revoke` invalidates the device and all its routes. The authenticated owner can also revoke via `/app/agents/revoke`.
 
+## Multiple chats in Alpha 8
+
+Send chatVersion 1 in sync and poll. The updated server rejects a downgrade on the same connection. For chat jobs the server supplies a Whisper chatId (UUID) and chatMode. Native IDs stay on the computer.
+
+- start opens an independent session. Temporary profiles accept this mode only.
+- resume requires the exact binding for that profile and chatId.
+- adopt transfers the previous single session to the latest eligible legacy chat.
+- restore starts a fresh session with a user-reviewed excerpt included in the text.
+
+Save a persistent binding only after success. Report thread_lost for a missing resume target. The optional result title is display metadata. Whisper keeps manual titles. A voice shortcut can submit a job without a preview. The local profile's permissions and confirmation policy still apply.
+
 ## Optional Alpha 7 status
 
 Sync and poll may include version and details. Each entry identifies a registered ref with mode, confirm and optional checked (Unix seconds), issue, auth (ok or required), used (0–100), resetAt (Unix seconds). These hints never control dispatch. The server recommends a compatible connector version without querying GitHub on the phone.
