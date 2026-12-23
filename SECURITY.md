@@ -29,9 +29,13 @@ Stop with Ctrl+C, revoke the connection on the server, then remove the matching 
 
 Persistent profiles allow the CLI to retain context on disk. A follow-up can refer to earlier turns. The connector keeps native IDs in the private device file. Muse checks saved sessions by exporting to a private temporary directory. A crash may leave this file behind. Starting a new conversation or revoking a device does not erase existing history.
 
+## Diagnostics
+
+Sync and poll share the version, configured permission mode, confirmation policy, and last known diagnostic code per profile. Codex may also report sign-in state, highest usage percentage across rate windows and the associated reset time. No raw stderr, account identifiers or credentials are included in these fields.
+
 ## Recovery
 
-A network error, lost thread or failed agent stops the foreground process. Check the server's job status before retrying. An interrupted or unacknowledged job may still be marked running. Do not blindly replay a request. If a saved thread cannot be resumed, check your local CLI or explicitly start a new conversation.
+Transport and protocol failures can stop the foreground process. An individual agent error returns a short code and leaves the listener running. Check the server's job status before retrying. An interrupted or unacknowledged job may still be marked running. Do not blindly replay a request. If a saved thread cannot be resumed, check your local CLI or explicitly start a new conversation.
 
 ## Reporting
 

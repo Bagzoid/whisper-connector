@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 const json = args.includes('--json');
 const unattended = args.includes('--non-interactive');
 const [command, ...rest] = args.filter(x => !['--json','--non-interactive'].includes(x));
-const help = `Whisper Connector • Alpha 6
+const help = `Whisper Connector • Alpha 7
   init       Create disabled profiles in ~/.config/whisper-connector/config.json
   discover   Locate supported CLIs without running them
   doctor     Check enabled profiles without a model prompt (optional --profile NAME)
@@ -81,7 +81,7 @@ async function main() {
     return show({paired:true,device:config.device});
   }
   if (command === 'logout') { await logout(config.server); return show({paired:false}); }
-  if (command === 'sync') { await sync(config); return show({synced:enabled.map(p=>p.name)}); }
+  if (command === 'sync') { const {unavailable}=await sync(config); return show({synced:enabled.map(p=>p.name),unavailable}); }
   if (command !== 'start' || json) throw Error('Check command');
   if (!enabled.length) throw Error('No profiles enabled');
   const manual = enabled.some(p=>p.confirm);

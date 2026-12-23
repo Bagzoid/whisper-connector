@@ -10,6 +10,12 @@ Use HTTPS and POST JSON. Responses include `ok: true` on success. Never redirect
 6. `/api/v1/connectors/result` accepts connectionId, turnId and either status answered with text or status failed with errorCode. Reject revoked, cancelled and duplicate results. The limits below also apply to v1.
 7. `/api/v1/connectors/revoke` invalidates the device and all its routes. The authenticated owner can also revoke via `/app/agents/revoke`.
 
+## Optional Alpha 7 status
+
+Sync and poll may include version and details. Each entry identifies a registered ref with mode, confirm and optional checked (Unix seconds), issue, auth (ok or required), used (0–100), resetAt (Unix seconds). These hints never control dispatch. The server recommends a compatible connector version without querying GitHub on the phone.
+
+A failed turn carries one safe errorCode. Supported values include quota_exceeded, rate_limited, permission_denied, auth_required, agent_unavailable, timeout, context_full, thread_lost and agent_error. A known quota reset may be appended as an underscore followed by Unix seconds. Legacy clients still receive failed status.
+
 ## Legacy single-agent protocol
 
 

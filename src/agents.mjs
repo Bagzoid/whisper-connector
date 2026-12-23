@@ -1,3 +1,4 @@
+import { failure, providerFailure } from './failures.mjs';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
@@ -11,7 +12,13 @@ function launch(kind, args, input, cwd, signal, timeout = 600000, bin = agents[k
   return new Promise((resolve, reject) => {
     const child = execFile(bin, args, {
       cwd, timeout, signal, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024,
-    }, (error, stdout) => error ? reject(Error('Local CLI failed')) : resolve(stdout));
+    }, (error, stdout, stderr) => {
+      if (!error) return resolve(stdout);
+      if (error.killed) return reject(failure('timeout'));
+      if (error.code==='ENOENT') return reject(failure('agent_unavailable'));
+      if (error.code==='EACCES') return reject(failure('permission_denied'));
+      reject(providerFailure(stderr.slice(-4096)+' '+stdout.slice(-4096)));
+    });
     child.stdin.on('error', () => reject(Error('Input failed')));
     child.stdin.end(input);
   });
@@ -44,26 +51,29 @@ function parseReply(kind, output) {
   let answer, id;
   if (kind === 'claude') {
     const result = JSON.parse(output);
+    if (result.is_error || result.subtype?.startsWith('error')) throw providerFailure(result);
     id = result.session_id;
     if (result.type === 'result' && result.subtype === 'success' && !result.is_error) answer = result.result;
   } else {
     const events = output.split(/\r?\n/).filter(s => s.trim()).map(s => JSON.parse(s));
     if (kind === 'muse') {
       const results = events.map(e => e.payload).filter(p => p?.kind === 'run_terminal');
+      if (results[0]?.error) throw providerFailure(results[0].error);
       id = results[0]?.session_id;
       if (results.length === 1 && !results[0].error) answer = results[0].text;
     } else if (kind === 'antigravity') {
       const results = events.filter(e => e.event === 'result');
+      if (results[0]?.result?.status==='ERROR') throw providerFailure(results[0].result.error);
       id = results[0]?.result?.conversation_id;
       if (results.length === 1 && results[0].result?.status === 'SUCCESS') answer = results[0].result.response;
     } else if (kind === 'opencode') {
       // opencode run --format json: события text/step_start/step_finish с
       // sessionID вида ses_…; финальный ответ — текст последнего шага.
       id = events.find(e => e.sessionID)?.sessionID;
-      if (!events.some(e => e.type === 'error')) {
-        const lastStep = events.reduce((acc, e, i) => e.type === 'step_start' ? i : acc, -1);
-        answer = events.slice(lastStep + 1).filter(e => e.type === 'text').map(e => e.part?.text || '').join('');
-      }
+      const failed = events.find(e => e.type === 'error');
+      if (failed) throw providerFailure(failed.error ?? failed);
+      const lastStep = events.reduce((acc, e, i) => e.type === 'step_start' ? i : acc, -1);
+      answer = events.slice(lastStep + 1).filter(e => e.type === 'text').map(e => e.part?.text || '').join('');
     }
   }
   if (typeof answer !== 'string' || !answer.trim()) throw Error('Missing final answer');
@@ -117,13 +127,7 @@ export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model,
       args = ['exec','--workspace',cwd,'--json',...(persist ? ['--session-id',museId] : ['--no-session-log']),'--prompt-file',file];
     } else throw Error('Unsupported agent');
     if (model && model !== 'default') args.push('--model', model);
-    let reply;
-    try {
-      reply = parseReply(kind,await execute(kind,args,input,cwd,signal,600000,bin));
-    } catch (error) {
-      if (resume && !signal?.aborted) throw lostThread();
-      throw error;
-    }
+    const reply = parseReply(kind,await execute(kind,args,input,cwd,signal,600000,bin));
     const id = reply.id ?? museId;
     if (persist && (!validId(id) || (resume && id !== previous) || (museId && id !== museId))) throw lostThread();
     return {answer:reply.answer,id:persist ? id : undefined};

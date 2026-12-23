@@ -1,8 +1,10 @@
+import pkg from '../package.json' with {type:'json'};
+import { failure, failures } from './failures.mjs';
 import { readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { credentials, savePrivate, resolveProfile } from './config.mjs';
 import { doctor, askSession, lostThread } from './agents.mjs';
-import { openCodex, openThread, ask } from './codex.mjs';
+import { openCodex, openThread, ask, quotaSnapshot } from './codex.mjs';
 import { devicePost, run } from './bridge.mjs';
 
 export function loadDevice(server) {
@@ -28,7 +30,7 @@ export async function check(profile) {
   if (p.kind !== 'codex') await doctor(p.kind,p.cwd,p);
   else {
     const client = await openCodex(p.cwd,p.bin);
-    try { await openThread(client,p.cwd,null,p); } finally { client.close(); }
+    try { await openThread(client,p.cwd,null,p); await inspectCodex(client,p); } finally { client.close(); }
   }
   return p;
 }
@@ -49,20 +51,57 @@ export function destinations(profiles, saved) {
   });
 }
 
+// Per-process observations only. Never include these in destination identity.
+const health = new WeakMap();
+const unavailable = new WeakSet();
+export function report(state, profiles) {
+  return {version:pkg.version,details:profiles.map((p,i)=>({
+    ref:state.profiles[i].ref,mode:p.mode,confirm:p.confirm,...health.get(p)
+  }))};
+}
+async function inspectCodex(client,p) {
+  const info={checked:Math.floor(Date.now()/1000)};
+  try {
+    const {account,requiresOpenaiAuth} = await client.request('account/read',{refreshToken:false});
+    if (account) info.auth='ok';
+    else if (requiresOpenaiAuth) info.auth='required';
+    if (account?.type==='chatgpt') Object.assign(info,quotaSnapshot(await client.request('account/rateLimits/read',{})));
+  } catch {} // Account reporting is optional.
+  health.set(p,info);
+}
 export async function sync(config, send = devicePost) {
   const state = loadDevice(config.server);
   const profiles = [];
-  for (const profile of config.profiles.filter(p=>p.enabled)) profiles.push(await check(profile));
+  for (const profile of config.profiles.filter(p=>p.enabled)) {
+    // Keep an unavailable destination visible, but never execute an unchecked profile.
+    // A restart after fixing the local installation re-runs all checks.
+    let resolved;
+    try {
+      resolved = resolveProfile(profile);
+      profiles.push(await check(resolved));
+    } catch (error) {
+      const blocked = resolved || {...profile};
+      unavailable.add(blocked);
+      const issue = failures.has(error.code) ? error.code : 'agent_unavailable';
+      health.set(blocked,{issue,checked:Math.floor(Date.now()/1000)});
+      profiles.push(blocked);
+    }
+  }
   state.profiles = destinations(profiles,state.profiles);
   savePrivate(state);
-  await send(state.server,'sync',{connectionId:state.connectionId,profiles:state.profiles.map(p=>p.ref)},state.token);
-  return {state,profiles};
+  const payload = {connectionId:state.connectionId,profiles:state.profiles.map(p=>p.ref),...report(state,profiles)};
+  // Earlier servers accept 8 KiB. Poll carries the same metadata on the next request.
+  if (Buffer.byteLength(JSON.stringify(payload))>8192) delete payload.details;
+  await send(state.server,'sync',payload,state.token);
+  return {state,profiles,unavailable:profiles.filter(p=>unavailable.has(p)).map(p=>p.name)};
 }
 
 // The agent and capabilities come from the local configuration, never the job.
 export async function pollOnce({state,profiles}, confirm, answer, send = devicePost, signal) {
   const {connectionId,server,token} = state;
-  const {job} = await send(server,'poll',{connectionId},token,signal);
+  const poll = {connectionId,...report(state,profiles)};
+  if (Buffer.byteLength(JSON.stringify(poll))>8192) delete poll.details;
+  const {job} = await send(server,'poll',poll,token,signal);
   if (job === null) return;
   if (!job?.id || job.connectionId !== connectionId) throw Error('Invalid job');
   const index = state.profiles.findIndex(p=>p.ref === job.threadRef);
@@ -72,7 +111,24 @@ export async function pollOnce({state,profiles}, confirm, answer, send = deviceP
     return;
   }
   const route = state.profiles[index], profile = profiles[index];
-  await run({...state,threadRef:route.ref}, text=>!signal?.aborted && (profile.confirm === false || confirm(profile,text,job.newDialog)), text=>answer(profile,route,text,job.newDialog),
+  await run({...state,threadRef:route.ref}, text=>!signal?.aborted && (profile.confirm === false || confirm(profile,text,job.newDialog)), async text=>{
+    try {
+      if (unavailable.has(profile)) throw failure(health.get(profile).issue);
+      const result = await answer(profile,route,text,job.newDialog);
+      const info = health.get(profile) || {};
+      delete info.issue;
+      if (info.auth==='required') delete info.auth;
+      return result;
+    } catch (error) {
+      const info = health.get(profile) || {};
+      info.issue = failures.has(error?.code) ? error.code : 'agent_error';
+      if (info.issue==='auth_required') info.auth='required';
+      if (info.issue==='quota_exceeded' && info.used===100 && info.resetAt) error.resetAt=info.resetAt;
+      info.checked = Math.floor(Date.now()/1000);
+      health.set(profile,info);
+      throw error;
+    }
+  },
     (_,action,body)=>action === 'jobs/next' ? {job} : send(server,'result',body,token),true);
 }
 
@@ -88,8 +144,9 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
     signal.addEventListener('abort',client.close,{once:true});
     try {
       try { id = await openThread(client,p.cwd,previous,p); }
-      catch (error) { if (previous) throw lostThread(); throw error; }
-      answer = await ask(client,id,text,600000,p);
+      catch (error) { if (previous && !failures.has(error.code)) throw lostThread(); throw error; }
+      try { answer = await ask(client,id,text,600000,p); }
+      finally { if (!signal.aborted) await inspectCodex(client,p); }
     } finally {
       signal.removeEventListener('abort',client.close);
       client.close();
@@ -105,6 +162,7 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
 export async function listen(config, confirm, signal) {
   const session = await sync(config);
   if (!session.profiles.length) throw Error('No profiles enabled');
+  if (session.unavailable.length) console.warn('Unavailable until restart:',session.unavailable.join(', '));
   while (!signal.aborted) {
     await pollOnce(session, confirm, (p,route,text,newDialog) =>
       answerTurn(session.state,p,route,text,newDialog,signal),devicePost,signal);

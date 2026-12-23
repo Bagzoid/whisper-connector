@@ -1,3 +1,4 @@
+import { failures } from './failures.mjs';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -50,7 +51,6 @@ export async function run(state, confirm, answer, send = post, once = false) {
     }
     if (!job?.id || job.connectionId !== connectionId) throw new Error('Unexpected job');
     const result = { connectionId, turnId: job.id, status: 'failed' };
-    let failed = false;
     if ((job.threadRef != null && job.threadRef !== threadRef) ||
         typeof job.text !== 'string' || !job.text.trim() || job.text.length > 8000) {
       result.errorCode = 'invalid_job';
@@ -64,12 +64,13 @@ export async function run(state, confirm, answer, send = post, once = false) {
           result.errorCode = 'answer_too_large';
         else Object.assign(result, success);
       } catch (error) {
-        failed = error?.code !== 'thread_lost';
-        result.errorCode = failed ? 'agent_error' : 'thread_lost';
+        result.errorCode = failures.has(error?.code) ? error.code : 'agent_error';
+        if (['quota_exceeded','rate_limited'].includes(result.errorCode) &&
+            Number.isSafeInteger(error.resetAt) && error.resetAt > Date.now()/1000 && error.resetAt < 1e10)
+          result.errorCode += '_' + error.resetAt;
       }
     }
     await send(server, 'jobs/result', result, token);
-    if (failed) throw new Error('Agent failed');
     if (once) return;
   }
 }

@@ -17,7 +17,7 @@ Run `whisper-connector init` from the project folder. Use the [example](../confi
 | [Antigravity](agents/antigravity.md) | native | — |
 | [OpenCode](agents/opencode.md) | native | — |
 
-Stop the listener before editing. Run doctor and restart to sync. If all profiles are disabled, run `sync` explicitly to withdraw them. A new route starts a new conversation. Reopen Dialogs to refresh the list.
+Stop the listener before editing. Run doctor and restart to sync. If all profiles are disabled, run `sync` explicitly to withdraw them. A new route starts a new conversation. Reopen Agents to refresh the list.
 
 Setup commands support `--json` and `--non-interactive`. For automated login pipe a one-time code from a trusted source on stdin. Run `start --non-interactive` without a terminal when all enabled profiles are automatic. If any enabled profile requires review, start in a terminal. Only manual requests prompt, but while a prompt waits, subsequent requests on that computer must wait too.
 
@@ -29,7 +29,7 @@ New v2 configs default to automatic. Existing v1 configs default to manual. To m
 
 ## Sessions
 
-Each enabled profile owns one active session. Config v2 defaults to persistent for all agents. With v1, Codex defaults to persistent and the other agents to temporary. Set the profile's session field explicitly to override this. Updating confirmation, mode, project, executable, model or session policy changes the destination. Refresh Dialogs after sync. Upgrade the server before starting Alpha 5.
+Each enabled profile owns one active session. Config v2 defaults to persistent for all agents. With v1, Codex defaults to persistent and the other agents to temporary. Set the profile's session field explicitly to override this. Updating confirmation, mode, project, executable, model or session policy changes the destination. Refresh Agents after sync. Upgrade the server before starting Alpha 5.
 
 - **persistent** reuses the saved local session ID after a restart. A failed resume never retries as a fresh prompt. Check the CLI and account, or select Start a new conversation before sending the next question. Previous history can still be read but cannot be resumed through the new conversation.
 - **temporary** starts a separate context on each turn. The provider or local CLI may retain records. Whisper still keeps question and reply history.

@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml/badge.svg"></a>
-  <img alt="Alpha 6" src="https://img.shields.io/badge/release-alpha%206-704FD5">
+  <img alt="Alpha 7" src="https://img.shields.io/badge/release-alpha%207-704FD5">
   <img alt="Node.js 22.12 or newer" src="https://img.shields.io/badge/Node.js-22.12%2B-357A52">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-605D70"></a>
 </p>
@@ -116,15 +116,19 @@ whisper-connector login
 whisper-connector start
 ```
 
-1. On your phone, open **Dialogs → Pair computer**. Enter the ten-minute code at the login prompt on your computer.
-2. After starting the connector, reopen Dialogs. Choose a computer, profile and agent. Review the question before sending.
+1. On your phone, open **Devices → Pair computer**. Enter the ten-minute code at the login prompt on your computer.
+2. After starting the connector, open Agents. Choose a computer, profile and agent. Review the question before sending.
 3. Read the reply on your phone. Keep the computer awake and the connector running. Press **Ctrl+C** to stop.
 
 **Automatic by default in config v2.** Enabled profiles process requests from the paired server and send replies automatically. Check the [permissions](SECURITY.md) before enabling a profile, especially native or full access. Set `"confirm": true` on any profile to review its requests in the terminal. Older v1 configs keep manual review unless you set `"confirm": false` on a profile. Restart after editing. Use `whisper-connector status` to see which profiles require review.
 
+## Agent status
+
+Whisper 0.7 shows connected computers and profile checks in **Devices**. **Agents** keeps the conversation and offers a preview before any retry. One failed turn does not stop other profiles. A profile that fails startup checks stays unavailable until you fix it and restart the connector. See [troubleshooting](docs/troubleshooting.md).
+
 ## Continue a conversation
 
-With Alpha 5 and a compatible server, select the same computer and profile to ask a follow-up. Choose **Start a new conversation** before sending a question to start fresh. This switches the active session after a successful turn. Earlier replies remain in Whisper history. Previously opened desktop chats are not imported.
+With Alpha 7 and a compatible server, select the same computer and profile to ask a follow-up. Choose **Start a new conversation** before sending a question to start fresh. This switches the active session after a successful turn. Earlier replies remain in Whisper history. Previously opened desktop chats are not imported.
 
 Config v2 defaults to `"session": "persistent"`. Set `"session": "temporary"` to ask independent questions. [Session settings and upgrades](docs/configuration.md#sessions).
 
@@ -250,13 +254,14 @@ whisper-connector doctor --profile sandbox
 [OpenCode setup](docs/agents/opencode.md) · [OpenCode CLI](https://opencode.ai/docs/cli/)
 
 > [!WARNING]
-> Native mode inherits local permissions. Muse, Antigravity and OpenCode may access files, run commands or use the network. Test in an isolated environment. The four experimental adapters have been tested with simulated responses. Live account tests are pending.
+> Native mode inherits local permissions. Muse, Antigravity and OpenCode may access files, run commands or use the network. Test in an isolated environment. Muse Code, Antigravity and OpenCode have also been tried with live accounts. Verify your own profile before relying on it.
 
 ## What stays on your computer?
 
 | Shared with the paired server | Kept by the connector locally |
 | --- | --- |
 | Computer label, profile names, agent kinds, session modes and routing IDs | Executable paths, project folders, model settings and permissions |
+| Connector version, profile mode, approval setting, available usage and sign-in indicators | Raw provider errors and account identifiers |
 | Questions and final replies | Provider credentials and native session IDs |
 
 The connector uses one outbound HTTPS long poll per computer and opens no listening port. One request can run per computer at a time. Your agent may include project context in requests to its provider. Provider charges and limits may apply. [Read the security guide](SECURITY.md) before pairing.
