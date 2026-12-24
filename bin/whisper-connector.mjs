@@ -7,6 +7,8 @@ import pkg from '../package.json' with {type:'json'};
 import {title, help, configHelp, updateHelp} from '../src/help.mjs';
 import {update, UpdateError} from '../src/update.mjs';
 
+import {authorize} from '../src/secure.mjs';
+import {savePrivate} from '../src/config.mjs';
 import {manage,Usage} from '../src/manage.mjs';
 import {migrateConfig,retentionChanges} from '../src/identity.mjs';
 const args = process.argv.slice(2);
@@ -96,6 +98,26 @@ async function main() {
     const text = topic==='config'?configHelp:topic==='update'?updateHelp:help;
     return json ? show({version:pkg.version,help:text,modes}) : console.log(text);
   }
+  if(command==='secure') {
+    if(json || unattended || rest.length || !process.stdin.isTTY || !process.stdout.isTTY) throw Error('Unexpected options');
+    prepareConfig();
+    const config=loadConfig(), state=loadDevice(config.server);
+    const rl=createInterface({input:process.stdin,output:process.stdout,historySize:0});
+    try {
+      console.log('Stop all listeners first. This computer will only accept signed encrypted messages. All enabled profiles are in scope.');
+      for(const row of state.secure?.senders||[]) console.log('Trusted installation',row.id);
+      const value=(await rl.question('Paste your own WSC1 public card, or type revoke followed by a listed ID: ')).trim();
+      if(value.startsWith('revoke ')) {
+        const id=value.slice(7).trim();
+        if(!state.secure?.senders.some(r=>r.id===id)) throw Error('Unknown profile');
+        state.secure.senders=state.secure.senders.filter(r=>r.id!==id);
+      } else await authorize(state,value);
+      if(await rl.question('Type SECURE to apply this local policy: ')!=='SECURE') return;
+      savePrivate(state);
+      console.log('Protected-only policy saved. Run start to publish the current fingerprint.');
+    } finally { rl.close(); }
+    return;
+  }
   if (['init','list','add','edit','remove'].includes(command))
     return show(await manage(command,rest,!json&&!unattended&&process.stdin.isTTY,prepareConfig));
   if (command==='config') return configuration();
@@ -122,7 +144,7 @@ async function main() {
   if (filter && !enabled.length) throw Error('No profiles enabled');
   if (command === 'status') {
     const saved = existsSync(credentials) && loadDevice(config.server);
-    return show({version:pkg.version,server:config.server,device:saved?.label || config.device,paired:!!saved,enabled:enabled.map(p=>p.name),manual:enabled.filter(p=>p.confirm).map(p=>p.name)});
+    return show({version:pkg.version,server:config.server,device:saved?.label || config.device,paired:!!saved,protectedOnly:!!saved?.secure,enabled:enabled.map(p=>p.name),manual:enabled.filter(p=>p.confirm).map(p=>p.name)});
   }
   if (command === 'doctor') {
     const results = [];
@@ -158,7 +180,8 @@ async function main() {
         .replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'?'));
       const word = p.mode === 'full-access' ? 'FULL ACCESS' : 'yes';
       return await rl.question('Run and return the answer to '+config.server+'? Type '+word+': ',{signal:stop.signal}) === word;
-    },stop.signal,previous=>{
+    },stop.signal,(previous,fingerprint)=>{
+      if(fingerprint)console.log('Protected only · Compare in Whisper:',fingerprint);
       if(typeof previous==='string' && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(previous) && previous!==pkg.version)
         console.log('Version changed: v'+previous+' → v'+pkg.version);
       console.log('Connected · Listening on '+config.device);

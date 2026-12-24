@@ -15,6 +15,7 @@ export const help = title+`
   doctor     Check enabled profiles without a model prompt [--profile NAME]
   login      Pair with a one-time code (stdin with --non-interactive)
   sync       Publish enabled profiles and withdraw removed ones
+  secure     Trust a Whisper browser locally or revoke its access (stop listener first)
   start      Listen for requests from Whisper (Ctrl+C to stop)
   status     Show local pairing and enabled profiles
   logout     Revoke this computer and remove its credentials

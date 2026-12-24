@@ -2,12 +2,18 @@
 
 This is an experimental foreground client. Use a trusted HTTPS server and an isolated, non-sensitive test project. Run only one listener per device. Stop it before changing settings, syncing or logging out.
 
+## Encrypted text chats
+
+Experimental, without independent security review or forward secrecy. The browser code served by Whisper, the computer, the provider and all trusted installations are part of the trust boundary. A malicious web update can read messages or use the browser's signing key. The relay sees routing, public keys, profile names, timestamps, lengths and delivery state. It can delay or discard messages. Local CLI history may persist.
+
+Paste only your own public card through a trusted channel. Every authorized sender can run **all enabled profiles** under their configured permissions. Recovery restores access to history. Sending requires local authorization. Remove lost installations both locally and in Whisper. Stop all listeners before making changes. Never roll back or copy a paired device's state or processed markers. If lost, revoke the pairing and start over. Old ordinary chats and backups remain accessible to the server.
+
 ## What you authorize
 
 - Pairing and sync share a display label, profile names, agent kinds, random destination IDs and a one-time code with the selected server. The server issues a bearer token. No provider sign-in credential is requested by the connector.
-- The server controls incoming text. Treat it as untrusted. Every accepted prompt is sent to the selected CLI and its final answer is returned automatically. There is no separate outbound review step. With config v2 or v3, each enabled profile accepts requests automatically unless you set `"confirm": true`. This includes full access. Anyone controlling the paired server can submit prompts with those capabilities and receive the results. Only enable profiles whose data and tools you trust that server to access. Manual confirmation lets you reject a request before execution.
+- In ordinary mode the server controls incoming text. Treat it as untrusted. Every accepted prompt is sent to the selected CLI and its final answer is returned automatically. There is no separate outbound review step. With config v2 or v3, each enabled profile accepts requests automatically unless you set `"confirm": true`. This includes full access. Anyone controlling the paired server can submit prompts with those capabilities and receive the results. Only enable profiles whose data and tools you trust that server to access. Manual confirmation lets you reject a request before execution.
 - Codex defaults to read-only. Workspace sandbox mode allows writes. Both restrict task network access. Full access allows commands, file writes and network access with the authority of the local account. Choose it only in an isolated environment. The connector checks the returned sandbox type and rejects interactive tool requests. Codex itself still needs its provider. The project directory is a working directory, not a guarantee of filesystem isolation. Review your local tools, plugins, credentials and Codex configuration. Use a separate OS account or isolated environment for sensitive machines.
-- The connector makes outbound HTTPS requests. It does not provide end-to-end encryption between devices. The paired server can read, store and forward messages. The connector does not implement analytics. Terminal scrollback and Codex history may contain sensitive text.
+- The connector makes outbound HTTPS requests. In ordinary mode the paired server can read, store and forward messages. The connector does not implement analytics. Terminal scrollback and Codex history may contain sensitive text.
 
 ## Experimental adapters
 

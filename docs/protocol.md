@@ -77,3 +77,11 @@ At `/app/agents/jobs/result` accept a result only for the matching running job. 
 ```
 
 Other failure codes are `invalid_job`, `answer_too_large` and `agent_error`. An answer must fit 32,000 UTF-16 code units and the whole result must fit 65,536 bytes of UTF-8 JSON. Oversized responses fail without truncation. Track timeouts on the server. A lost connection after dispatch leaves execution uncertain. Require a deliberate user decision before resubmission.
+
+## Protected mode
+
+Alpha 12 adds a protected descriptor to sync-v3. A listener requires explicit acknowledgement and polls only with protected=1. The descriptor binds the origin, account scope, device, machine keys, locally enrolled installation keys and enabled routes. Verify its fingerprint directly against the running terminal.
+
+Commands use compact ES256 JWS with a ten-minute lifetime. The signed payload binds a fresh ID, previous ID, sequence, chat, peer, sender and profile revision. A compact RSA-OAEP-256 / A256GCM JWE carries the prompt and a random one-use reply key. A second direct A256GCM envelope stores the same content for trusted readers. The result signs the request digest and a direct A256GCM reply envelope. Only fixed protected headers are accepted.
+
+Local exclusive ID and sequence markers are written before invoking the CLI. Keep them for the lifetime of the pairing. An interruption may leave an unknown outcome. Check the project before repeating an action. Protected and ordinary sessions have separate local bindings.

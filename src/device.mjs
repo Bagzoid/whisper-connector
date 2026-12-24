@@ -1,3 +1,5 @@
+import {wire} from './secure-wire.mjs';
+import {handleProtected,descriptor} from './secure.mjs';
 import {stableRoute} from './identity.mjs';
 import {logFailure} from './diagnostics.mjs';
 import pkg from '../package.json' with {type:'json'};
@@ -97,7 +99,11 @@ export async function sync(config, send = devicePost) {
   if (Buffer.byteLength(JSON.stringify(payload))>8192) delete payload.details;
   payload.generation=state.generation;
   payload.inventory=profiles.map((p,i)=>({name:p.name,ref:state.profiles[i].ref,revision:state.profiles[i].revision}));
-  try { await send(state.server,'sync-v3',payload,state.token); }
+  if(state.secure) payload.protected=descriptor(state,profiles);
+  try {
+    const response=await send(state.server,'sync-v3',payload,state.token);
+    if(state.secure && response?.protected!==1) throw Error('Secure sync unavailable');
+  }
   catch(error){
     if(error.message==='HTTP 404')throw Error('Whisper 0.9 or newer is required for sync-v3');
     throw error;
@@ -110,9 +116,24 @@ export async function pollOnce({state,profiles,diagnose}, confirm, answer, send 
   const {connectionId,server,token} = state;
   const poll = {connectionId,generation:state.generation,...report(state,profiles)};
   if (Buffer.byteLength(JSON.stringify(poll))>8192) delete poll.details;
+  if(state.secure) poll.protected=1;
   const {job} = await send(server,'poll',poll,token,signal);
   if (job === null) return;
   if (!job?.id || job.connectionId !== connectionId) throw Error('Invalid job');
+  if(state.secure || job.packet!==undefined) {
+    if(!state.secure || typeof job.packet!=='string') throw Error('Rejected unprotected job');
+    let packet;
+    try {
+      packet=await handleProtected(state,profiles,job,confirm,async(p,...args)=>{
+        if(unavailable.has(p)) throw failure('agent_unavailable');
+        return answer(p,...args);
+      },signal);
+    } catch {
+      diagnose?.({turnId:job.id,stage:'validation',code:'invalid_job'});
+      return send(server,'result',{connectionId,turnId:job.id,protected:1,rejected:true},token);
+    }
+    return send(server,'result',{connectionId,turnId:job.id,protected:1,packet},token);
+  }
   const index = state.profiles.findIndex(p=>p.ref === job.threadRef);
   const route = state.profiles[index], profile = profiles[index];
   const multi=job.chatId!==undefined||job.chatMode!==undefined;
@@ -164,9 +185,10 @@ function validChat(id,mode){
 // Commit a new binding only after a successful turn. The server cannot supply a native ID.
 export async function answerTurn(state,p,route,text,newDialog,signal,execute,save=savePrivate,chat) {
   if(chat&&!validChat(chat.chatId,chat.mode))throw lostThread();
+  const bindings=chat?.protected?'protectedChats':'chats';
   let previous = !newDialog ? route.threadId : undefined;
   if(chat){
-    previous=route.chats?.[chat.chatId];
+    previous=route[bindings]?.[chat.chatId];
     if(chat.mode==='adopt')previous ||= route.threadId;
     if(chat.mode==='restore'||chat.mode==='start')previous=undefined;
     else if(!previous)throw Object.assign(lostThread(),{stage:'binding'});
@@ -197,12 +219,12 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
   }
   if(chat){
     if(!id||(previous&&id!==previous))throw lostThread();
-    if(route.chats?.[chat.chatId]!==id){
+    if(route[bindings]?.[chat.chatId]!==id){
       const backup={...route};
-      route.chats={...route.chats,[chat.chatId]:id};
+      route[bindings]={...route[bindings],[chat.chatId]:id};
       if(chat.mode==='adopt')delete route.threadId;
       try{save(state)}catch(error){
-        delete route.chats;Object.assign(route,backup);throw error;
+        delete route[bindings];Object.assign(route,backup);throw error;
       }
     }
     if(title)chat.onTitle?.(title);
@@ -222,7 +244,7 @@ export async function listen(config, confirm, signal, onReady) {
     session.state.lastStartedVersion=pkg.version;
     savePrivate(session.state);
   }
-  onReady?.(previous);
+  onReady?.(previous,session.state.secure?await wire.fingerprint(descriptor(session.state,session.profiles)):null);
   if (session.unavailable.length) console.warn('Unavailable until restart:',session.unavailable.join(', '));
   while (!signal.aborted) {
     await pollOnce(session, confirm, (p,route,text,newDialog,chat) =>

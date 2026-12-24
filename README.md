@@ -43,7 +43,18 @@ One computer can host several projects and agents with a single pairing. Each pr
 ## Quick start
 
 > [!IMPORTANT]
-> Alpha 11 requires Whisper **0.9.0 or later** with device pairing enabled. Upgrade the server first. Already paired? Skip setup and follow [Update](#update) on each computer.
+### Encrypted text chats · experimental
+
+Requires Whisper **0.12.0+** and Connector **0.1.0-alpha.12+**. Use a disposable project. Pair the computer normally, stop all listeners and check the permissions of **every enabled profile**. Switching covers the entire pairing. Existing ordinary chats stay readable on the server.
+
+1. In Whisper open Devices → Trusted devices → Encrypted chats. Copy your own public card starting with `WSC1.`.
+2. Run `whisper-connector secure` locally. Paste the card, then type `SECURE`. Never paste a recovery code.
+3. Run `whisper-connector start`. Refresh the encrypted chats screen and enter the fingerprint printed by your terminal. Verify it again after changing profiles or authorized installations.
+4. Start a new encrypted chat. Repeat enrollment locally for each installation allowed to send. To remove one, stop the listener, run `secure`, enter `revoke <installation UUID>`, confirm and restart. Also revoke it in Whisper.
+
+[Security limits and recovery](SECURITY.md#encrypted-text-chats) · [Wire format](docs/protocol.md#protected-mode)
+
+> Ordinary device pairing requires Whisper **0.9.0 or later** with device pairing enabled. Upgrade the server first. Already paired? Skip setup and follow [Update](#update) on each computer.
 
 ### 1. Install the connector
 
