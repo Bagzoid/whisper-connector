@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { initial, validate } from '../src/config.mjs';
-import { destinations, pollOnce } from '../src/device.mjs';
+import { destinations } from '../src/device.mjs';
 
 const config = (version,flags={}) => ({...initial(),version,agents:{codex:{enabled:true,...flags}}});
 test('new profiles default to automatic, existing profiles keep their manual route',()=>{
@@ -20,24 +20,6 @@ test('new profiles default to automatic, existing profiles keep their manual rou
   assert.notEqual(destinations([auto],saved)[0].ref,'original');
   assert.equal(validate(config(1,{confirm:false})).profiles[0].confirm,false);
   for (const confirm of [null,1,'false',{}]) assert.throws(()=>validate(config(2,{confirm})));
-});
-test('only local settings control confirmation on a mixed device',async()=>{
-  const {profiles} = validate({...initial(),agents:{
-    codex:{enabled:true}, review:{kind:'codex',enabled:true,confirm:true}
-  }});
-  const state={connectionId:'device',profiles:destinations(profiles,[])};
-  for (const [i,accept] of [[0,false],[1,false],[1,true]]) {
-    let prompts=0,answers=0,result;
-    await pollOnce({state,profiles},()=>{prompts++;return accept},()=>{answers++;return 'OK'},
-      async (_,route,body)=>{
-        if(route==='poll')return {job:{id:'q',connectionId:'device',threadRef:state.profiles[i].ref,text:'Hi',confirm:i===0}};
-        result=body;
-      });
-    assert.equal(prompts,i);
-    assert.equal(answers,i===0||accept?1:0);
-    assert.equal(result.status,answers?'answered':'failed');
-    if(!answers)assert.equal(result.errorCode,'declined');
-  }
 });
 test('headless start reaches device setup only for automatic profiles',t=>{
   const home=mkdtempSync(join(tmpdir(),'whisper-headless-'));

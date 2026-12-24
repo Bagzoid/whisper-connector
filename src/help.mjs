@@ -15,14 +15,14 @@ export const help = title+`
   doctor     Check enabled profiles without a model prompt [--profile NAME]
   login      Pair with a one-time code (stdin with --non-interactive)
   sync       Publish enabled profiles and withdraw removed ones
-  secure     Allow a Whisper browser or app to send encrypted messages (secure --help)
-  start      Listen for requests from Whisper (Ctrl+C to stop)
+  secure     Authorize a sender before first start (secure --help)
+  start      Listen for signed, encrypted requests (Ctrl+C to stop)
   status     Show local pairing and enabled profiles
   logout     Revoke this computer and remove its credentials
   update     Fast-forward the installed Git checkout [--check]
   --version  Print the installed version
 
-Use Whisper to start or resume chats. The terminal runs the connector.
+First run pair → secure → start. Use Encrypted chats in Whisper. The terminal runs the connector.
 Setup options: --json, --non-interactive. Manual approval requires a terminal.`;
 
 export const configHelp = title+`
@@ -58,7 +58,7 @@ agents[]
 Edit the file, validate and restart. Choose the chat in Whisper.
 add KIND and edit NAME accept --name, --bin, --cwd, --model, --mode,
 --enabled true|false and --confirm true|false. Add enables by default.
-Changing directories requires session recovery. Changing permissions cancels pending work.
+Start a new chat after changing the project directory or execution settings.
 Use --json for machine-readable output. No pairing secrets are displayed.`;
 
 export const updateHelp = title+`

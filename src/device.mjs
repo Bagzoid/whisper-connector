@@ -6,10 +6,10 @@ import pkg from '../package.json' with {type:'json'};
 import { failure, failures } from './failures.mjs';
 import { readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { credentials, savePrivate, resolveProfile } from './config.mjs';
+import { credentials, savePrivate, resolveProfile, uuid } from './config.mjs';
 import { doctor, askSession, lostThread } from './agents.mjs';
 import { openCodex, openThread, ask, quotaSnapshot } from './codex.mjs';
-import { devicePost, run } from './bridge.mjs';
+import { devicePost } from './bridge.mjs';
 
 export function loadDevice(server) {
   const state = JSON.parse(readFileSync(credentials,'utf8'));
@@ -70,8 +70,16 @@ async function inspectCodex(client,p) {
   } catch {} // Account reporting is optional.
   health.set(p,info);
 }
+export class EnrollmentError extends Error {}
+function requireKeys(state) {
+  if(!state.secure?.machine || !Array.isArray(state.secure.senders))
+    throw new EnrollmentError('Run whisper-connector secure to authorize your Whisper app before starting or syncing.');
+}
+
 export async function sync(config, send = devicePost) {
+  if(!existsSync(credentials)) throw new EnrollmentError("Run whisper-connector pair, then whisper-connector secure.");
   const state = loadDevice(config.server);
+  requireKeys(state);
   const profiles = [];
   for (const profile of config.profiles.filter(p=>p.enabled)) {
     // Keep an unavailable destination visible, but never execute an unchecked profile.
@@ -99,13 +107,13 @@ export async function sync(config, send = devicePost) {
   if (Buffer.byteLength(JSON.stringify(payload))>8192) delete payload.details;
   payload.generation=state.generation;
   payload.inventory=profiles.map((p,i)=>({name:p.name,ref:state.profiles[i].ref,revision:state.profiles[i].revision}));
-  if(state.secure) payload.protected=descriptor(state,profiles);
+  payload.protected=descriptor(state,profiles);
   try {
     const response=await send(state.server,'sync-v3',payload,state.token);
-    if(state.secure && response?.protected!==1) throw Error('Secure sync unavailable');
+    if(response?.protected!==1) throw new EnrollmentError('Encrypted sync was not acknowledged. Check the server and upgrade to Whisper 0.12.0 or later.');
   }
   catch(error){
-    if(error.message==='HTTP 404')throw Error('Whisper 0.9 or newer is required for sync-v3');
+    if(error.message==='HTTP 404')throw new EnrollmentError('Encrypted chats require Whisper 0.12.0 or later. Check your server.');
     throw error;
   }
   return {state,profiles,unavailable:profiles.filter(p=>unavailable.has(p)).map(p=>p.name)};
@@ -114,86 +122,42 @@ export async function sync(config, send = devicePost) {
 // The agent and capabilities come from the local configuration, never the job.
 export async function pollOnce({state,profiles,diagnose}, confirm, answer, send = devicePost, signal) {
   const {connectionId,server,token} = state;
-  const poll = {connectionId,generation:state.generation,...report(state,profiles)};
+  requireKeys(state);
+  const poll = {protected:1,connectionId,generation:state.generation,...report(state,profiles)};
   if (Buffer.byteLength(JSON.stringify(poll))>8192) delete poll.details;
-  if(state.secure) poll.protected=1;
   const {job} = await send(server,'poll',poll,token,signal);
   if (job === null) return;
   if (!job?.id || job.connectionId !== connectionId) throw Error('Invalid job');
-  if(state.secure || job.packet!==undefined) {
-    if(!state.secure || typeof job.packet!=='string') throw Error('Rejected unprotected job');
-    let packet;
-    try {
-      packet=await handleProtected(state,profiles,job,confirm,async(p,...args)=>{
-        if(unavailable.has(p)) throw failure('agent_unavailable');
-        return answer(p,...args);
-      },signal);
-    } catch {
-      diagnose?.({turnId:job.id,stage:'validation',code:'invalid_job'});
-      return send(server,'result',{connectionId,turnId:job.id,protected:1,rejected:true},token);
-    }
-    return send(server,'result',{connectionId,turnId:job.id,protected:1,packet},token);
+  if(typeof job.packet!=='string' || Object.hasOwn(job,'text'))throw new EnrollmentError('Rejected an unencrypted job. Check your Whisper server.');
+  let packet;
+  try {
+    packet=await handleProtected(state,profiles,job,confirm,async(p,route,text,fresh,chat)=>{
+      try {
+        if(unavailable.has(p))throw failure(health.get(p)?.issue || 'agent_unavailable');
+        return await answer(p,route,text,fresh,chat);
+      } catch(error) {
+        const info=health.get(p)||{};
+        info.issue=failures.has(error?.code)?error.code:'agent_error';
+        if(info.issue==='auth_required')info.auth='required';
+        info.checked=Math.floor(Date.now()/1000);
+        health.set(p,info);
+        diagnose?.({turnId:job.id,kind:p.kind,mode:chat.mode,stage:error?.stage||'execution',code:info.issue});
+        throw error;
+      }
+    },signal);
+  } catch {
+    diagnose?.({turnId:job.id,stage:'validation',code:'invalid_job'});
+    return send(server,'result',{connectionId,turnId:job.id,protected:1,rejected:true},token);
   }
-  const index = state.profiles.findIndex(p=>p.ref === job.threadRef);
-  const route = state.profiles[index], profile = profiles[index];
-  const multi=job.chatId!==undefined||job.chatMode!==undefined;
-  let stage='validation';
-  const finish=body=>{
-    if(body.status==='failed')diagnose?.({turnId:job.id,kind:profile?.kind,mode:job.chatMode,
-      stage,code:body.errorCode?.replace(/_[0-9]{10}$/,'')});
-    return send(server,'result',body,token);
-  };
-  if(!route||!profile||(job.newDialog!==undefined&&typeof job.newDialog!=='boolean')||
-      (multi&&!validChat(job.chatId,job.chatMode))){
-    return finish({connectionId,turnId:job.id,status:'failed',errorCode:'invalid_job'});
-  }
-  let title;
-  await run({...state,threadRef:route.ref}, text=>!signal?.aborted && (profile.confirm === false || confirm(profile,text,job.newDialog)), async text=>{
-    try {
-      stage='execution';
-      if (unavailable.has(profile)) throw failure(health.get(profile).issue);
-      const result = await answer(profile,route,text,job.newDialog,multi?{
-        chatId:job.chatId,mode:job.chatMode,onTitle:value=>{title=value}
-      }:undefined);
-      stage='result';
-      const info = health.get(profile) || {};
-      delete info.issue;
-      if (info.auth==='required') delete info.auth;
-      return result;
-    } catch (error) {
-      if(error?.stage)stage=error.stage;
-      const info = health.get(profile) || {};
-      info.issue = failures.has(error?.code) ? error.code : 'agent_error';
-      if (info.issue==='auth_required') info.auth='required';
-      if (info.issue==='quota_exceeded' && info.used===100 && info.resetAt) error.resetAt=info.resetAt;
-      info.checked = Math.floor(Date.now()/1000);
-      health.set(profile,info);
-      throw error;
-    }
-  },
-    (_,action,body)=>{
-      if(action==='jobs/next')return {job};
-      if(body.status==='answered'&&title&&Buffer.byteLength(JSON.stringify({...body,title}))<=65536)body.title=title;
-      return finish(body);
-    },true);
+  return send(server,'result',{connectionId,turnId:job.id,protected:1,packet},token);
 }
 
-function validChat(id,mode){
-  return typeof id==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)&&['start','resume','restore','adopt'].includes(mode);
-}
-
-// Commit a new binding only after a successful turn. The server cannot supply a native ID.
+// Only locally bound encrypted conversations may resume a provider session.
 export async function answerTurn(state,p,route,text,newDialog,signal,execute,save=savePrivate,chat) {
-  if(chat&&!validChat(chat.chatId,chat.mode))throw lostThread();
-  const bindings=chat?.protected?'protectedChats':'chats';
-  let previous = !newDialog ? route.threadId : undefined;
-  if(chat){
-    previous=route[bindings]?.[chat.chatId];
-    if(chat.mode==='adopt')previous ||= route.threadId;
-    if(chat.mode==='restore'||chat.mode==='start')previous=undefined;
-    else if(!previous)throw Object.assign(lostThread(),{stage:'binding'});
-  }
-  let title;
+  if(!chat?.protected || typeof chat.chatId!=='string' || !uuid.test(chat.chatId) ||
+     chat.mode!==(newDialog?'start':'resume'))throw lostThread();
+  const previous=route.protectedChats?.[chat.chatId];
+  if(newDialog ? previous!==undefined : !previous)throw Object.assign(lostThread(),{stage:'binding'});
   let answer, id;
   if (p.kind !== 'codex') {
     ({answer,id} = await askSession(p.kind,text,p.cwd,signal,execute,p,previous));
@@ -205,38 +169,26 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
       catch (error) { if (previous && !failures.has(error.code)) throw lostThread(); throw error; }
       try { answer = await ask(client,id,text,600000,p); }
       finally { if (!signal.aborted) await inspectCodex(client,p); }
-      if(chat&&!signal.aborted){
-        try{
-          const {thread}=await client.request('thread/read',{threadId:id,includeTurns:false});
-          if(thread?.id===id&&typeof thread.name==='string'&&thread.name!==id&&thread.name.length<=80)
-            title=thread.name.trim();
-        }catch{} // Optional display metadata cannot invalidate an answer.
-      }
     } finally {
       signal.removeEventListener('abort',client.close);
       client.close();
     }
   }
-  if(chat){
-    if(!id||(previous&&id!==previous))throw lostThread();
-    if(route[bindings]?.[chat.chatId]!==id){
-      const backup={...route};
-      route[bindings]={...route[bindings],[chat.chatId]:id};
-      if(chat.mode==='adopt')delete route.threadId;
-      try{save(state)}catch(error){
-        delete route[bindings];Object.assign(route,backup);throw error;
-      }
+  if(!id||(previous&&id!==previous))throw lostThread();
+  if(!previous){
+    const backup=route.protectedChats;
+    route.protectedChats={...backup,[chat.chatId]:id};
+    try{save(state)}catch(error){
+      route.protectedChats=backup;
+      throw error;
     }
-    if(title)chat.onTitle?.(title);
-  } else if (id !== route.threadId) {
-    route.threadId = id;
-    save(state);
   }
   return answer;
 }
 
 export async function listen(config, confirm, signal, onReady) {
   const session = await sync(config);
+  if(!session.state.secure.senders.length)throw new EnrollmentError('No authorized installations. Run whisper-connector secure.');
   session.diagnose=logFailure;
   if (!session.profiles.length) throw Error('No profiles enabled');
   const previous=session.state.lastStartedVersion;
@@ -244,7 +196,7 @@ export async function listen(config, confirm, signal, onReady) {
     session.state.lastStartedVersion=pkg.version;
     savePrivate(session.state);
   }
-  onReady?.(previous,session.state.secure?await wire.fingerprint(descriptor(session.state,session.profiles)):null);
+  onReady?.(previous,await wire.fingerprint(descriptor(session.state,session.profiles)));
   if (session.unavailable.length) console.warn('Unavailable until restart:',session.unavailable.join(', '));
   while (!signal.aborted) {
     await pollOnce(session, confirm, (p,route,text,newDialog,chat) =>

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { configPath, credentials, discover, loadConfig, readConfig, modes } from '../src/config.mjs';
-import { login, logout, listen, loadDevice, check, sync } from '../src/device.mjs';
+import { EnrollmentError, login, logout, listen, loadDevice, check, sync } from '../src/device.mjs';
 import pkg from '../package.json' with {type:'json'};
 import {title, help, configHelp, updateHelp, secureHelp, stopGuide, cardGuide, restartGuide, enabledAgents} from '../src/help.mjs';
 import {update, UpdateError} from '../src/update.mjs';
@@ -108,7 +108,7 @@ async function main() {
     const rl=createInterface({input:process.stdin,output:process.stdout,historySize:0});
     try {
       console.log(stopGuide);
-      console.log('\nThis connection will accept only signed, encrypted messages for all enabled agents.');
+      console.log('\nThis app can send encrypted requests to all enabled agents on this computer.');
       console.log(enabledAgents(config.profiles));
       console.log('\n'+cardGuide);
       const senders=state.secure?.senders||[];
@@ -144,8 +144,8 @@ async function main() {
   }
   if(command==='start'&&!json)console.log(title);
   const filter = command === 'doctor' && rest[0] === '--profile';
-  if (args.length===2 && !json && !unattended && ['start','status'].includes(command) && rest.length===1 && /^[\w][\w-]{0,47}$/.test(rest[0]))
-    return import('../src/legacy.mjs');
+  if(['start','status'].includes(command) && rest.length)
+    throw new Usage('Use whisper-connector pair and secure for this computer. Run start or status without a profile name.');
   if (filter ? rest.length !== 2 : rest.length) throw Error('Unexpected options');
   if (['--version','-v','version'].includes(command))
     return json ? show({version:pkg.version}) : console.log('v'+pkg.version);
@@ -161,7 +161,7 @@ async function main() {
   if (filter && !enabled.length) throw Error('No profiles enabled');
   if (command === 'status') {
     const saved = existsSync(credentials) && loadDevice(config.server);
-    return show({version:pkg.version,server:config.server,device:saved?.label || config.device,paired:!!saved,protectedOnly:!!saved?.secure,enabled:enabled.map(p=>p.name),manual:enabled.filter(p=>p.confirm).map(p=>p.name)});
+    return show({version:pkg.version,server:config.server,device:saved?.label || config.device,paired:!!saved,protectedOnly:true,authorizedInstallations:saved?.secure?.senders?.length||0,enabled:enabled.map(p=>p.name),manual:enabled.filter(p=>p.confirm).map(p=>p.name)});
   }
   if (command === 'doctor') {
     const results = [];
@@ -174,7 +174,7 @@ async function main() {
   if (command === 'login') {
     if (existsSync(credentials)) throw Error('Already paired');
     await login(config,await readCode(config.server));
-    return show({paired:true,device:config.device});
+    return show({paired:true,device:config.device,next:'Run whisper-connector secure to authorize your Whisper app.'});
   }
   if (command === 'logout') { await logout(config.server); return show({paired:false}); }
   if (command === 'sync') { const {unavailable}=await sync(config); return show({synced:enabled.map(p=>p.name),unavailable}); }
@@ -196,7 +196,7 @@ async function main() {
       console.log(JSON.stringify({profile:p.name,agent:p.kind,newDialog:!!newDialog,mode:p.mode,model:p.model,cwd:p.cwd,text})
         .replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'?'));
       const word = p.mode === 'full-access' ? 'FULL ACCESS' : 'yes';
-      return await rl.question('Run and return the answer to '+config.server+'? Type '+word+': ',{signal:stop.signal}) === word;
+      return await rl.question('Run and send the encrypted reply via '+config.server+'? Type '+word+': ',{signal:stop.signal}) === word;
     },stop.signal,(previous,fingerprint)=>{
       if(fingerprint){
         console.log('Protected only · Compare in Whisper:',fingerprint);
@@ -215,7 +215,7 @@ async function main() {
 
 main().catch(error => {
   if (process.exitCode === 130) return;
-  const message = error instanceof Usage || /^(Whisper 0.9|Invalid or duplicate agent ID|Configuration changed|Invalid profile: create)/.test(error.message) || error instanceof UpdateError || /^(Unexpected options|Unknown profile|Use init and login|Open Agents in Whisper|Unknown command)/.test(error.message) ? error.message : /^(Manual profiles require a terminal|Already paired|No profiles enabled|Run init first|Wrong server|Invalid (profile|config|agent)|Configuration already exists|Check bin and cwd|HTTP [0-9]{3})/.exec(error.message)?.[0]
+  const message = error instanceof Usage || error instanceof EnrollmentError || /^(Invalid or duplicate agent ID|Configuration changed|Invalid profile: create)/.test(error.message) || error instanceof UpdateError || /^(Unexpected options|Unknown profile|Use init and login|Open Agents in Whisper|Unknown command)/.test(error.message) ? error.message : /^(Manual profiles require a terminal|Already paired|No profiles enabled|Run init first|Wrong server|Invalid (profile|config|agent)|Configuration already exists|Check bin and cwd|HTTP [0-9]{3})/.exec(error.message)?.[0]
     || 'Check configuration, CLI compatibility, terminal and server access. See --help.';
   if (json) show({ok:false,error:message});
   else console.error(message);

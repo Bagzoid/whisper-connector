@@ -7,7 +7,7 @@ import {agents} from './agents.mjs';
 import pkg from '../package.json' with {type:'json'};
 
 const codes=new Set([...failures,'invalid_job','answer_too_large','declined']);
-const modes=new Set(['start','resume','restore','adopt']);
+const modes=new Set(['start','resume']);
 const stages=new Set(['validation','binding','export','execution','result']);
 let warned=false;
 

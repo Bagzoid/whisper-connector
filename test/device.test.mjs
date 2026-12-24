@@ -40,24 +40,15 @@ test('init never overwrites config, JSON status does not leak secrets or forward
   assert.ok(!JSON.stringify(status).includes('test-secret'));
   assert.ok(!readFileSync(configPath,'utf8').includes('test-secret'));
 });
-test('one device dispatches only to the named profile and rotates changed routes',async()=>{
+test('an old pairing cannot poll until a sender is authorized',async()=>{
   const profiles=validate(sample).profiles;
   const saved=destinations(profiles,[]);
   assert.equal(destinations(profiles,saved)[0].ref,saved[0].ref);
   assert.notEqual(destinations([{...profiles[0],cwd:'/new'}],saved)[0].ref,saved[0].ref);
   const state={server:'https://example.org',token:'test',connectionId:'one',profiles:saved};
-  for (const [threadRef,ok] of [[saved[1].ref,true],['bad',false],[null,false]]) {
-    let calls=0,result;
-    await pollOnce({state,profiles},p=>{assert.equal(p.name,'review');return true;},p=>{calls++;return p.name;},
-      async (_,route,body,token)=>{
-        assert.equal(token,'test');
-        if (route==='poll') return {job:{id:'id',connectionId:'one',threadRef,text:'Hi'}};
-        assert.equal(route,'result');
-        result=body;
-      });
-    assert.equal(calls,ok?1:0);
-    assert.equal(result.status,ok?'answered':'failed');
-  }
+  let network=false;
+  await assert.rejects(pollOnce({state,profiles},assert.fail,assert.fail,()=>{network=true}),/secure/);
+  assert.equal(network,false);
 });
 test('Codex enforces the selected model and sandbox without falling back',async()=>{
   const stub={request:async (_,params)=>{

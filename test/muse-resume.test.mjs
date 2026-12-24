@@ -5,8 +5,16 @@ import {mkdtempSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
-import {answerTurn,destinations,pollOnce} from '../src/device.mjs';
-import {logFailure,logDirectory,logPath} from '../src/diagnostics.mjs';
+import {wire} from '../src/secure-wire.mjs';
+
+const isolated=mkdtempSync(join(tmpdir(),'whisper-muse-encrypted-'));
+process.env.HOME=process.env.USERPROFILE=isolated;
+test.after(()=>rmSync(isolated,{recursive:true,force:true}));
+const {privateDir}=await import('../src/config.mjs');
+assert.equal(privateDir,join(isolated,'.config','whisper-connector','device'));
+const {answerTurn,destinations,pollOnce}=await import('../src/device.mjs');
+const {authorize,descriptor}=await import('../src/secure.mjs');
+const {logFailure,logDirectory,logPath}=await import('../src/diagnostics.mjs');
 
 test('diagnostics use platform log folders and create them on first failure',t=>{
   assert.equal(logDirectory('darwin','/home/me',{}),'/home/me/Library/Logs/Whisper Connector');
@@ -55,11 +63,15 @@ test('migrate a temporary profile, including an Alpha 10 array with an ID',t=>{
   }
 });
 
-test('pollOnce routes Muse resume after restart, recovers lost bindings and keeps logs private',async t=>{
+test('pollOnce routes Muse resume after restart, rejects lost bindings and keeps logs private',async t=>{
   const dir=temp(t),chatId=randomUUID(),id=randomUUID();
   const p={kind:'muse',id,name:'Private project',cwd:dir,confirm:false,enabled:true,mode:'native',bin:'muse'};
   const ref='muse.demo.'+id+'.temporary',previous={...destinations([p],[])[0],ref,session:'temporary'};
-  const state={connectionId:'test',profiles:destinations([p],[previous])};
+  const connectionId=randomUUID(),server='https://example.test',author=randomUUID(),owner='0123456789abcdef';
+  const state={server,connectionId,profiles:destinations([p],[previous])};
+  const identity=await wire.identity();
+  await authorize(state,'WSC1.'+wire.pack({origin:server,owner,id:author,pub:identity.pub}));
+  const peer=descriptor(state,[p]);
   assert.equal(state.profiles[0].ref,ref);
   assert.notEqual(state.profiles[0].revision,previous.revision);
   const calls=[];
@@ -77,34 +89,43 @@ test('pollOnce routes Muse resume after restart, recovers lost bindings and keep
     return JSON.stringify({payload:{kind:'run_terminal',text:'private reply',session_id}});
   };
   const turn=async(chatMode,chat=chatId)=>{
+    const head=state.secure.heads[chat];
+    const epoch=wire.random(),id=randomUUID();
+    const packet=await wire.question({author,origin:server,owner,connection:connectionId,peer:peer.verify,
+      ref,revision:state.profiles[0].revision,mode:p.mode,chat,id,prev:head?.id??null,
+      seq:chatMode==='bad-mode'?0:(head?.seq||0)+1,expires:Date.now()+600000},'private question',identity,peer,epoch);
+    const m=await wire.verify('command',packet,identity.pub);
+    const body=await wire.open('history',m.history,epoch,true);
     let reply;
     await pollOnce({state,profiles:[p],diagnose:event=>logFailure(event,dir)},null,
       (profile,route,text,fresh,slot)=>answerTurn(state,profile,route,text,fresh,undefined,execute,()=>{},slot),
       async(_,action,result)=>{
-        if(action==='poll')return {job:{connectionId:'test',id:randomUUID(),threadRef:ref,chatId:chat,chatMode,text:'private question'}};
-        reply=result;
+        if(action==='poll')return {job:{connectionId,id,author,packet}};
+        reply=result.rejected?{error:'invalid_job'}:await wire.readAnswer(packet,result.packet,peer,body.reply);
       });
     return reply;
   };
-  assert.equal((await turn('resume')).errorCode,'thread_lost');
+  const missing=randomUUID();
+  state.secure.heads[missing]={seq:1,id:randomUUID(),ref};
+  assert.equal((await turn('resume',missing)).error,'thread_lost');
   assert.equal(calls.length,0);
-  assert.equal((await turn('restore')).status,'answered');
+  assert.equal((await turn('start')).text,'private reply');
   const native=calls[0][1];
   state.profiles=destinations([p],structuredClone(state.profiles));
-  assert.equal((await turn('resume')).status,'answered');
+  assert.equal((await turn('resume')).text,'private reply');
   assert.deepEqual(calls,[['exec',native],['export',native],['exec',native]]);
   const fresh=randomUUID();
-  assert.equal((await turn('start',fresh)).status,'answered');
+  assert.equal((await turn('start',fresh)).text,'private reply');
   const second=calls.at(-1)[1];
   assert.notEqual(second,native);
-  assert.equal((await turn('resume',fresh)).status,'answered');
+  assert.equal((await turn('resume',fresh)).text,'private reply');
   assert.deepEqual(calls.slice(-2),[['export',second],['exec',second]]);
   exportFailure=Object.assign(Error('private stderr'),{code:'permission_denied'});
-  assert.equal((await turn('resume')).errorCode,'permission_denied');
+  assert.equal((await turn('resume')).error,'permission_denied');
   exportFailure=Error('private stderr');
-  assert.equal((await turn('resume')).errorCode,'thread_lost');
+  assert.equal((await turn('resume')).error,'thread_lost');
   assert.equal(calls.at(-1)[0],'export');
-  assert.equal((await turn('bad-mode')).errorCode,'invalid_job');
+  assert.equal((await turn('bad-mode')).error,'invalid_job');
   const file=join(dir,'connector.err.log'),log=readFileSync(file,'utf8');
   assert.doesNotMatch(log,/private|bad-mode/i);
   for(const value of [native,second,id,chatId,dir])assert.ok(!log.includes(value));

@@ -29,7 +29,7 @@ New profiles default to automatic. Before pairing, starting, syncing or managing
 
 ## Sessions
 
-Whisper selects a chat for each message. A new chat starts a fresh session. The connector keeps the mapping from chat to native session locally and resumes only that chat. A missing binding requires an explicit restart or a reviewed excerpt. Previously opened desktop chats are not imported.
+Whisper selects a chat for each message. A new chat starts a fresh session. The connector keeps the mapping from chat to native session locally and resumes only that chat. Start a new encrypted chat if the local binding has been lost. Previously opened desktop chats are not imported.
 
 All device profiles support session continuity. The obsolete `session` setting is removed during migration. Previously temporary profiles (including implicit v1 defaults outside Codex) can now save history on disk. Check `config migrate --dry-run` for affected names before starting. Retention for existing provider data is managed by the provider CLI.
 
@@ -39,7 +39,7 @@ Use `config --help` for field names and accepted modes. `config show --profile N
 
 ## Migration and startup
 
-Alpha 11 accepts older objects, including Alpha 9 config v3. Migration copies the keys to `name` and preserves IDs and settings. The file stays at version 3. Alpha 9 cannot read the resulting array. The wire protocol is unchanged.
+Migration converts older configuration objects into an ordered v3 array. The keys become profile names. Existing IDs and settings are preserved.
 
 Run `whisper-connector config migrate --dry-run` to preview a migration without writing files, launching agents or contacting the server. It checks local bindings for older configs. Check unmatched profiles before proceeding. Use `config migrate` to apply now or let `start` migrate automatically. A completed migration prints the backup path. Add `--json` to either migration command for a structured report.
 
@@ -47,4 +47,4 @@ Startup prints the installed version. After a successful device sync, the listen
 
 ## Older installations
 
-For an existing single-agent pairing use `start NAME` or `status NAME`. For the former default profile specify `default` explicitly. Create new pairings with `init` and `login`. Revoke older tokens separately. See [updates](../README.md#update).
+Revoke old single-agent tokens in Whisper. Pair the computer and authorize your installation using [Quick start](../README.md#quick-start). Existing encrypted pairings keep their keys.

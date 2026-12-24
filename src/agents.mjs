@@ -24,7 +24,7 @@ function launch(kind, args, input, cwd, signal, timeout = 600000, bin = agents[k
   });
 }
 
-export async function doctor(kind, cwd, {bin,model} = {}, legacy=false) {
+export async function doctor(kind, cwd, {bin,model} = {}) {
   const args = kind === 'muse' ? ['exec', '--help'] : kind === 'opencode' ? ['run', '--help'] : ['--help'];
   // agy 1.5.x печатает --help в stderr (stdout пуст) — для проверки флагов
   // собираем оба потока; runtime-парсинг launch() не трогаем.
@@ -34,12 +34,12 @@ export async function doctor(kind, cwd, {bin,model} = {}, legacy=false) {
       (error, stdout, stderr) => error ? reject(Error('Local CLI failed')) : resolve(String(stdout) + String(stderr)));
   });
   const flags = {
-    muse: ['--workspace', '--prompt-file', '--json', legacy?'--no-session-log':'--session-id'],
-    claude: ['--tools', '--permission-mode', '--strict-mcp-config', legacy?'--no-session-persistence':'--resume', '--output-format'],
+    muse: ['--workspace', '--prompt-file', '--json', '--session-id'],
+    claude: ['--tools', '--permission-mode', '--strict-mcp-config', '--resume', '--output-format'],
     antigravity: ['--input-format', '--output-format', '--disable-slash-commands'],
     opencode: ['--format', '--session', '--model', '--continue'],
   };
-  if (!legacy && kind==='antigravity') flags[kind].push('--conversation');
+  if (kind==='antigravity') flags[kind].push('--conversation');
   if (model && model !== 'default') flags[kind].push('--model');
   if (!flags[kind].every(flag => help.includes(flag))) throw Error('Incompatible CLI');
 }
@@ -86,18 +86,10 @@ export function lostThread() {
 const validId = id => typeof id === 'string' && (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) || /^ses_[A-Za-z0-9]{10,64}$/.test(id));
 
 // One approved request per process. Never interpolate incoming text into a command line.
-export async function askOnce(kind, text, cwd, signal, execute = launch, options = {}) {
-  return (await invoke(kind,text,cwd,signal,execute,options,undefined,false)).answer;
-}
-
-export function askSession(kind,text,cwd,signal,execute=launch,options={},previous) {
-  return invoke(kind,text,cwd,signal,execute,options,previous,true);
-}
-
-async function invoke(kind,text,cwd,signal,execute,{bin,model},previous,persist) {
-  const resume = persist && previous !== undefined;
+export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model}={},previous) {
+  const resume = previous !== undefined;
   if (resume && !validId(previous)) throw lostThread();
-  const museId = kind === 'muse' && persist ? previous ?? randomUUID() : undefined;
+  const museId = kind === 'muse' ? previous ?? randomUUID() : undefined;
   if (!text.trim() || text.trimStart().startsWith('/')) throw Error('Expected a question');
   let temp;
   try {
@@ -105,7 +97,6 @@ async function invoke(kind,text,cwd,signal,execute,{bin,model},previous,persist)
     if (kind === 'claude') {
       args = ['-p', '--output-format', 'json', '--permission-mode', 'dontAsk',
         '--tools', '', '--strict-mcp-config'];
-      if (!persist) args.push('--no-session-persistence');
       if (resume) args.push('--resume',previous);
       input = text;
     } else if (kind === 'antigravity') {
@@ -130,13 +121,13 @@ async function invoke(kind,text,cwd,signal,execute,{bin,model},previous,persist)
           throw Object.assign(cause,{stage:'export'});
         }
       }
-      args = ['exec','--workspace',cwd,'--json',...(persist ? ['--session-id',museId] : ['--no-session-log']),'--prompt-file',file];
+      args = ['exec','--workspace',cwd,'--json','--session-id',museId,'--prompt-file',file];
     } else throw Error('Unsupported agent');
     if (model && model !== 'default') args.push('--model', model);
     const reply = parseReply(kind,await execute(kind,args,input,cwd,signal,600000,bin));
     const id = reply.id ?? museId;
-    if (persist && (!validId(id) || (resume && id !== previous) || (museId && id !== museId))) throw lostThread();
-    return {answer:reply.answer,id:persist ? id : undefined};
+    if (!validId(id) || (resume && id !== previous) || (museId && id !== museId)) throw lostThread();
+    return {answer:reply.answer,id};
   } finally {
     if (temp) await rm(temp, { recursive: true, force: true });
   }

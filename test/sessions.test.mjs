@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {initial,validate} from '../src/config.mjs';
-import {answerTurn,destinations,pollOnce} from '../src/device.mjs';
+import {answerTurn,destinations} from '../src/device.mjs';
 import {openThread} from '../src/codex.mjs';
 
 test('modes validate, old defaults and local route isolation',()=>{
@@ -42,40 +42,28 @@ for(const kind of ['claude','antigravity','muse']){
         muse:{payload:{kind:'run_terminal',text:'reply',session_id:id}}
       }[kind]);
     };
+    let chatId=randomUUID();
     const turn=(fresh=false)=>answerTurn(state,p,state.profiles[0],'question',fresh,undefined,execute,
-      data=>{state=JSON.parse(JSON.stringify(data));});
-    assert.equal(await turn(),'reply');
-    expected=state.profiles[0].threadId;
+      data=>{state=JSON.parse(JSON.stringify(data));},{protected:true,chatId,mode:fresh?"start":"resume"});
+    assert.equal(await turn(true),'reply');
+    expected=state.profiles[0].protectedChats[chatId];
     assert.ok(expected);
     state.profiles=destinations([p],state.profiles);
     assert.equal(await turn(),'reply');
     mismatch=true;
     await assert.rejects(turn(),{code:'thread_lost'});
-    assert.equal(state.profiles[0].threadId,expected);
+    assert.equal(state.profiles[0].protectedChats[chatId],expected);
     assert.equal(calls,3);
     const old=expected;
     mismatch=false;expected=undefined;
-    await turn(true);
-    assert.notEqual(state.profiles[0].threadId,old);
-    expected=state.profiles[0].threadId;
+    chatId=randomUUID();await turn(true);
+    assert.notEqual(state.profiles[0].protectedChats[chatId],old);
+    expected=state.profiles[0].protectedChats[chatId];
     state.profiles=destinations([p],state.profiles);
     await turn();
-    assert.equal(state.profiles[0].threadId,expected);
+    assert.equal(state.profiles[0].protectedChats[chatId],expected);
   });
 }
-test('thread loss reports an error without disclosing native IDs or stopping polling',async()=>{
-  const p={kind:'claude',name:'notes',session:'persistent',confirm:false};
-  const state={connectionId:'device',profiles:destinations([p],[])};
-  let result;
-  await pollOnce({state,profiles:[p]},null,async(_,route,text,fresh)=>{
-    assert.equal(fresh,true);
-    throw Object.assign(Error('private'),{code:'thread_lost'});
-  },async(_,action,body)=>{
-    if(action==='poll')return {job:{id:'q',connectionId:'device',threadRef:state.profiles[0].ref,newDialog:true,text:'Hi'}};
-    result=body;
-  });
-  assert.deepEqual(result,{connectionId:'device',turnId:'q',status:'failed',errorCode:'thread_lost'});
-});
 test('Codex no longer creates ephemeral threads from legacy settings',async()=>{
   await openThread({request:async(method,params)=>{
     assert.equal(method,'thread/start');assert.equal(params.ephemeral,undefined);

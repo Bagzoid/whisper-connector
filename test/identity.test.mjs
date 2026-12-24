@@ -12,16 +12,16 @@ import {initial,validate} from '../src/config.mjs';
 test('rename and policy revisions retain bindings, new project cannot resume',()=>{
   const [p]=validate(initial()).profiles;
   const [a]=destinations([p],[]);
-  a.chats={chat:'native'};
+  a.protectedChats={chat:'native'};
   const [b]=destinations([{...p,name:'Проверка кода'}],[a]);
   assert.deepEqual(b,a);
   for(const change of [{mode:'sandbox'},{bin:'/custom'},{confirm:true},{model:'other'}]){
     const [c]=destinations([{...p,...change}],[a]);
     assert.equal(c.ref,a.ref);
-    assert.deepEqual(c.chats,a.chats);
+    assert.deepEqual(c.protectedChats,a.protectedChats);
     assert.notEqual(c.revision,a.revision);
   }
-  assert.equal(destinations([{...p,cwd:'/another'}],[a])[0].chats,undefined);
+  assert.equal(destinations([{...p,cwd:'/another'}],[a])[0].protectedChats,undefined);
   assert.throws(()=>destinations([{...p,kind:'claude'}],[a]));
   const dup=initial();
   dup.agents[1].id=dup.agents[0].id;
@@ -42,8 +42,8 @@ test('migrate a paired v2 profile once, rename, disable, enable, remove and re-a
     import {loadConfig,savePrivate} from './src/config.mjs';
     import {destinations} from './src/device.mjs';
     const config=loadConfig(),[p]=destinations(config.profiles,[]);
-    p.ref='claude.review.${id}.persistent';p.chats={id:'local'};
-    savePrivate({server:config.server,token:'fake',connectionId:'test',profiles:[p]});
+    p.ref='claude.review.${id}.persistent';p.protectedChats={id:'local'};
+    savePrivate({secure:{owner:'0123456789abcdef',machine:{sign:{pub:'mock'},box:'mock'},senders:[{id:'mock',pub:'mock'}],heads:{}},server:config.server,token:'fake',connectionId:'test',profiles:[p]});
   `);
   const before=readdirSync(dirname(configPath));
   const preview=cli('config','migrate','--dry-run').migration;
@@ -61,8 +61,8 @@ test('migrate a paired v2 profile once, rename, disable, enable, remove and re-a
   const sync=()=>JSON.parse(run('--input-type=module','-e',`
     import {loadConfig} from './src/config.mjs';
     import {sync} from './src/device.mjs';
-    const {state}=await sync(loadConfig(),async(s,path,body)=>{if(path!=='sync-v3'||!body.generation)throw Error()});
-    console.log(JSON.stringify(state.profiles.map(p=>p.chats?.id)));
+    const {state}=await sync(loadConfig(),async(s,path,body)=>{if(path!=='sync-v3'||!body.generation||!body.protected)throw Error();return {protected:1}});
+    console.log(JSON.stringify(state.profiles.map(p=>p.protectedChats?.id)));
   `));
   assert.deepEqual(sync(),['local']);
   cli('edit','Мой агент','--enabled','false');
@@ -90,7 +90,7 @@ test('startup reports migration and compares versions only after successful sync
   }}));
   const setup=run('--input-type=module','-e',`
     import {loadConfig,savePrivate} from './src/config.mjs';
-    savePrivate({server:loadConfig().server,token:'secret-for-test',connectionId:'test',profiles:[],lastStartedVersion:'0.0.1'});
+    savePrivate({secure:{owner:'0123456789abcdef',machine:{sign:{pub:'mock'},box:'mock'},senders:[{id:'mock',pub:'mock'}],heads:{}},server:loadConfig().server,token:'secret-for-test',connectionId:'test',profiles:[],lastStartedVersion:'0.0.1'});
   `);
   assert.equal(setup.status,0);
   assert.equal(run(cli,'config','migrate','--dryrun').status,1);
@@ -101,7 +101,7 @@ test('startup reports migration and compares versions only after successful sync
     globalThis.fetch=async url=>{
       if(url.endsWith('/poll'))process.exit(0);
       if(!url.endsWith('/sync-v3'))throw Error();
-      return {ok:${ok},status:403,json:async()=>({ok:true})};
+      return {ok:${ok},status:403,json:async()=>({ok:true,protected:1})};
     };
     process.argv=['node','cli','start'];
     await import('./bin/whisper-connector.mjs');
@@ -152,10 +152,10 @@ test('Alpha 9 keyed v3 migrates once without changing device routes or chat bind
     import {migrateConfig} from './src/identity.mjs';
     const old=loadConfig();
     const [route]=destinations([old.profiles[0]],[]);
-    route.chats={chat:'native'};
-    savePrivate({server:old.server,token:'test',connectionId:'test',profiles:[route]});
+    route.protectedChats={chat:'native'};
+    savePrivate({secure:{owner:'0123456789abcdef',machine:{sign:{pub:'mock'},box:'mock'},senders:[{id:'mock',pub:'mock'}],heads:{}},server:old.server,token:'test',connectionId:'test',profiles:[route]});
     const requests=[];
-    const send=async(_,endpoint,{profiles,inventory})=>requests.push({endpoint,profiles,inventory});
+    const send=async(_,endpoint,{profiles,inventory})=>{requests.push({endpoint,profiles,inventory});return {protected:1}};
     await sync(old,send);
     assert.ok(migrateConfig().report.applied);
     const current=loadConfig();

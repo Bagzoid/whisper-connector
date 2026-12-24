@@ -1,26 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
-import { askOnce, finalAnswer, agents } from '../src/agents.mjs';
-import { pair, run } from '../src/bridge.mjs';
+import { askSession, finalAnswer, agents } from '../src/agents.mjs';
+import { randomUUID } from 'node:crypto';
 
 const outputs = {
-  claude: { type: 'result', subtype: 'success', result: 'final' },
+  claude: { session_id:randomUUID(), type: 'result', subtype: 'success', result: 'final' },
   muse: { payload: { kind: 'run_terminal', text: 'final' } },
-  antigravity: { event: 'result', result: { status: 'SUCCESS', response: 'final' } },
+  antigravity: { event: 'result', result: { conversation_id:randomUUID(), status: 'SUCCESS', response: 'final' } },
   opencode: { type: 'text', sessionID: 'ses_abcdefghijklmnopqrstuv', part: { type: 'text', text: 'final' } },
 };
 for (const kind of Object.keys(outputs)) {
-  test(kind + ' pairs explicitly and returns only the final message', async () => {
-    const claim = async (_, route, body) => {
-      assert.equal(route, 'claim');
-      assert.equal(body.kind, kind);
-      return { kind, token: 'test', connectionId: 'target' };
-    };
-    const state = await pair('https://example.org','code','label','/project',claim,kind);
-    assert.equal(state.kind, kind);
+  test(kind + ' returns only the final message', async () => {
     const question = '--flag\n$(example)';
-    let file, result;
+    let file;
     async function execute(agent, args, input, cwd) {
       assert.equal(agent, kind);
       assert.equal(cwd, '/project');
@@ -44,16 +37,10 @@ for (const kind of Object.keys(outputs)) {
       }
       return (kind === 'claude' ? '' : '{"event":"internal","text":"private"}\n') + JSON.stringify(outputs[kind]);
     }
-    await run(state, () => true, text => askOnce(kind, text, state.cwd, undefined, execute),
-      async (_, route, body) => {
-        if (route === 'jobs/next') return { job: { id:'one', connectionId:'target', text:question } };
-        result = body;
-      }, true);
-    assert.equal(result.text, 'final');
+    assert.equal((await askSession(kind,question,'/project',undefined,execute)).answer,'final');
     if (file) await assert.rejects(stat(file), { code: 'ENOENT' });
     assert.throws(() => finalAnswer(kind, '{"event":"internal"}'));
-    await assert.rejects(askOnce(kind, '/command', '/project', undefined, execute));
-    await assert.rejects(pair('https://example.org','code','label','/project',async()=>({kind:'codex',token:'x',connectionId:'test'}),kind));
+    await assert.rejects(askSession(kind, '/command', '/project', undefined, execute));
   });
 }
 test('errors and ambiguous results never become answers', async () => {
@@ -68,7 +55,7 @@ test('errors and ambiguous results never become answers', async () => {
     '{"type":"step_start","sessionID":"ses_abcdefghijklmnopqrstuv"}',
     '{"type":"text","part":{"text":"final"}}',
   ].join('\n')), 'final');
-  await assert.rejects(askOnce('shell','hello','/project'));
+  await assert.rejects(askSession('shell','hello','/project'));
 });
 
 test('starts the selected executable and reads only final output', {skip: process.platform === 'win32'}, async t => {
@@ -92,6 +79,6 @@ else {
 }`;
     await writeFile(join(bin, agents[kind]), source, {mode:0o700});
     await doctor(kind, bin);
-    assert.equal(await askOnce(kind, 'sample question', bin), 'final');
+    assert.equal((await askSession(kind, 'sample question', bin)).answer, 'final');
   }
 });
