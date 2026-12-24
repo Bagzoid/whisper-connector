@@ -27,6 +27,7 @@ Setup options: --json, --non-interactive. Manual approval requires a terminal.`;
 export const configHelp = title+`
   config [show] [--profile NAME]    Print effective settings, including defaults
   config path                       Print the configuration file path
+  config log-path                   Print the local error log path
   config validate                   Check the file without starting agents
   config migrate --dry-run          Preview migration without writing files
   config migrate                    Apply migration now (automatic on start)

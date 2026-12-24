@@ -7,22 +7,22 @@ import {openThread} from '../src/codex.mjs';
 
 test('modes validate, old defaults and local route isolation',()=>{
   const config=initial();
-  assert.ok(validate(config).profiles.every(p=>p.session==='persistent'));
+  assert.ok(validate(config).profiles.every(p=>!('session' in p)));
   config.agents=Object.fromEntries(config.agents.map(({id,name,...row})=>[name,row])); // Pre-UUID profiles
   const old=validate({...config,version:1}).profiles;
-  assert.ok(old.every(p=>p.session===(p.kind==='codex'?'persistent':'temporary')));
+  assert.ok(old.every(p=>!('session' in p)));
   const routes=destinations(old,[]);
   for (const [i,p] of old.entries()) {
     assert.equal(destinations([p],routes)[0].ref,routes[i].ref);
-    assert.notEqual(destinations([{...p,session:p.session==='persistent'?'temporary':'persistent'}],routes)[0].ref,routes[i].ref);
+    assert.equal(destinations([{...p,session:'temporary'}],routes)[0].ref,routes[i].ref);
   }
   config.agents.muse.session='last';
   assert.throws(()=>validate(config));
 });
 
 for(const kind of ['claude','antigravity','muse']){
-  test(kind+': restart, explicit reset, failed resume and temporary turns',async()=>{
-    const p={kind,session:'persistent',name:'test',cwd:'/tmp'};
+  test(kind+': restart, explicit reset, failed resume and retained bindings',async()=>{
+    const p={kind,name:'test',cwd:'/tmp'};
     let state={profiles:destinations([p],[])}, expected, calls=0, mismatch=false;
     const execute=async (_,args)=>{
       if(args[0]==='export'){
@@ -32,9 +32,9 @@ for(const kind of ['claude','antigravity','muse']){
       calls++;
       const flag={claude:'--resume',antigravity:'--conversation',muse:'--session-id'}[kind];
       const supplied=args.includes(flag)?args[args.indexOf(flag)+1]:undefined;
-      if(expected || kind!=='muse' || p.session==='temporary') assert.equal(supplied,expected);
-      if(kind==='claude')assert.equal(args.includes('--no-session-persistence'),p.session==='temporary');
-      if(kind==='muse')assert.equal(args.includes('--no-session-log'),p.session==='temporary');
+      if(expected || kind!=='muse') assert.equal(supplied,expected);
+      if(kind==='claude')assert.equal(args.includes('--no-session-persistence'),false);
+      if(kind==='muse')assert.equal(args.includes('--no-session-log'),false);
       const id=mismatch?randomUUID():supplied??randomUUID();
       return JSON.stringify({
         claude:{type:'result',subtype:'success',result:'reply',session_id:id},
@@ -57,10 +57,10 @@ for(const kind of ['claude','antigravity','muse']){
     mismatch=false;expected=undefined;
     await turn(true);
     assert.notEqual(state.profiles[0].threadId,old);
-    p.session='temporary';
+    expected=state.profiles[0].threadId;
     state.profiles=destinations([p],state.profiles);
-    await turn();await turn();
-    assert.equal(state.profiles[0].threadId,undefined);
+    await turn();
+    assert.equal(state.profiles[0].threadId,expected);
   });
 }
 test('thread loss reports an error without disclosing native IDs or stopping polling',async()=>{
@@ -76,9 +76,9 @@ test('thread loss reports an error without disclosing native IDs or stopping pol
   });
   assert.deepEqual(result,{connectionId:'device',turnId:'q',status:'failed',errorCode:'thread_lost'});
 });
-test('Codex temporary sessions explicitly request an ephemeral thread',async()=>{
+test('Codex no longer creates ephemeral threads from legacy settings',async()=>{
   await openThread({request:async(method,params)=>{
-    assert.equal(method,'thread/start');assert.equal(params.ephemeral,true);
+    assert.equal(method,'thread/start');assert.equal(params.ephemeral,undefined);
     return {thread:{id:'test'},cwd:'/tmp',approvalPolicy:'never',sandbox:{type:'readOnly',networkAccess:false}};
   }},'/tmp',undefined,{session:'temporary'});
 });

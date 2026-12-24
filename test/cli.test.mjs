@@ -17,6 +17,7 @@ function temporary(t) {
 test('help, version, settings and declared defaults agree without pairing', t=>{
   const home=temporary(t);
   if(process.platform!=='win32')assert.equal(execFileSync('./bin/whisper-connector.mjs',['--version'],{encoding:'utf8'}).trim(),'v'+pkg.version);
+  assert.match(JSON.parse(execFileSync(process.execPath,['bin/whisper-connector.mjs','config','log-path','--json'],{env:{...process.env,HOME:home,USERPROFILE:home}})).logPath,/connector\.err\.log$/);
   const cli=(...args)=>spawnSync(process.execPath,['bin/whisper-connector.mjs',...args],{
     env:{...process.env,HOME:home,USERPROFILE:home},encoding:'utf8'
   });
@@ -54,8 +55,9 @@ test('help, version, settings and declared defaults agree without pairing', t=>{
   delete data.agents.claude.session;
   writeFileSync(configPath,JSON.stringify(data));
   const old=result('config','show');
-  assert.equal(old.settings.agents.claude.session,'temporary');
-  assert.equal(old.settings.agents.muse.session,'persistent');
+  assert.ok(!('session' in old.settings.agents.claude));
+  assert.ok(!('session' in old.settings.agents.muse));
+  assert.ok(old.warnings.some(w=>w.includes('save chat history')&&w.includes('claude')));
   assert.equal(old.settings.agents.claude.confirm,true);
   assert.ok(old.warnings.length);
   assert.deepEqual(JSON.parse(readFileSync(configPath)),data);

@@ -25,13 +25,13 @@ Setup commands support `--json` and `--non-interactive`. For automated login pip
 
 Set `"confirm": true` per profile for manual review. Type `yes` for a normal request or `FULL ACCESS` in full-access mode. Other answers decline. Set `"confirm": false` to run automatically. This setting does not change agent permissions.
 
-New profiles default to automatic. Before pairing, starting, syncing or managing old profiles, the connector backs up the old config next to it and migrates to v3. It preserves v1 manual defaults and temporary sessions. Exact local matches retain their previous UUID. Changing model, permissions, executable, directory or approval invalidates queued work. Changing directories also clears native session bindings. A display override in Whisper Devices can be cleared to show the local name again.
+New profiles default to automatic. Before pairing, starting, syncing or managing old profiles, the connector backs up the old config next to it and migrates to v3. It preserves v1 manual approval defaults. Exact local matches retain their previous UUID. Changing model, permissions, executable, directory or approval invalidates queued work. Changing directories also clears native session bindings. A display override in Whisper Devices can be cleared to show the local name again.
 
 ## Sessions
 
 Whisper selects a chat for each message. A new chat starts a fresh session. The connector keeps the mapping from chat to native session locally and resumes only that chat. A missing binding requires an explicit restart or a reviewed excerpt. Previously opened desktop chats are not imported.
 
-Leave the session field out of new profiles. Existing v2 profiles with `"session": "persistent"` can omit it without changing their destination. Existing `temporary` profiles still request independent turns and can disable local session logs on some CLIs. Create a separate profile to change session retention or provider. Version 1 defaults to temporary for agents other than Codex. Check the effective settings before migrating.
+All device profiles support session continuity. The obsolete `session` setting is removed during migration. Previously temporary profiles (including implicit v1 defaults outside Codex) can now save history on disk. Check `config migrate --dry-run` for affected names before starting. Retention for existing provider data is managed by the provider CLI.
 
 ## CLI reference
 
@@ -39,11 +39,11 @@ Use `config --help` for field names and accepted modes. `config show --profile N
 
 ## Migration and startup
 
-Alpha 10 accepts older objects, including Alpha 9 config v3. Migration copies the keys to `name` and preserves IDs and settings. The file stays at version 3. Alpha 9 cannot read the resulting array. The wire protocol is unchanged.
+Alpha 11 accepts older objects, including Alpha 9 config v3. Migration copies the keys to `name` and preserves IDs and settings. The file stays at version 3. Alpha 9 cannot read the resulting array. The wire protocol is unchanged.
 
 Run `whisper-connector config migrate --dry-run` to preview a migration without writing files, launching agents or contacting the server. It checks local bindings for older configs. Check unmatched profiles before proceeding. Use `config migrate` to apply now or let `start` migrate automatically. A completed migration prints the backup path. Add `--json` to either migration command for a structured report.
 
-Startup prints the installed version. After a successful device sync, the listener remembers its version locally and reports changes on subsequent starts. The first run has no previous version to compare. Pairing again resets that record. There is no built-in log file. Manual confirmation prints request text in the terminal, so keep terminal recordings private.
+Startup prints the installed version. After a successful device sync, the listener remembers its version locally and reports changes on subsequent starts. The first run has no previous version to compare. Pairing again resets that record. Failed jobs write [local diagnostic metadata](troubleshooting.md#local-error-log). Manual confirmation prints request text in the terminal, so keep terminal recordings private.
 
 ## Older installations
 

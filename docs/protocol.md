@@ -18,7 +18,7 @@ Use `POST /api/v1/connectors/sync-v3` on Whisper 0.9+ with chatVersion 1, profil
 
 Send chatVersion 1 in sync and poll. The updated server rejects a downgrade on the same connection. For chat jobs the server supplies a Whisper chatId (UUID) and chatMode. Native IDs stay on the computer.
 
-- start opens an independent session. Temporary profiles accept this mode only.
+- start opens an independent session. Legacy route suffixes are opaque. Alpha 11 accepts all chat modes even on an existing .temporary route.
 - resume requires the exact binding for that profile and chatId.
 - adopt transfers the previous single session to the latest eligible legacy chat.
 - restore starts a fresh session with a user-reviewed excerpt included in the text.

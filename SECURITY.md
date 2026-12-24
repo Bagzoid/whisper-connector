@@ -13,7 +13,7 @@ This is an experimental foreground client. Use a trusted HTTPS server and an iso
 
 The agent is selected locally at setup and must match the pairing code. A server cannot supply a binary, CLI flags or working directory. Every approved question goes to a new process. Provider charges and local settings apply.
 
-- Claude Code reads stdin. The adapter requests no built-in tools, strict MCP configuration, the dontAsk permission mode and, for temporary profiles, no session persistence. Installed hooks and managed settings may still apply.
+- Claude Code reads stdin. The adapter requests no built-in tools, strict MCP configuration, the dontAsk permission mode and local session persistence for device profiles. Installed hooks and managed settings may still apply.
 - Muse reads a temporary owner-only prompt file. The connector removes it after the process finishes. A crash can leave a file behind. Muse returns a terminal event in its JSON log.
 - Antigravity reads a single JSON message from stdin. The connector disables slash commands and reads the final result event.
 - OpenCode reads the question from stdin via `opencode run --format json`. The connector does not pass `--auto`, so non-interactive runs decline permission requests instead of approving them; the final step's text is returned and any error event fails the turn.
@@ -27,7 +27,7 @@ Legacy profiles live under `~/.config/whisper-connector/<profile>.json`. Files c
 
 Stop with Ctrl+C, revoke the connection on the server, then remove the matching profile file. Removing the CLI with `npm uninstall --global @bagzoid/whisper-connector` does not revoke tokens or delete profiles, server history or Codex history. If a token might have leaked, revoke it on the server and pair again.
 
-Persistent profiles allow the CLI to retain context on disk. A follow-up can refer to earlier turns. The connector keeps native IDs in the private device file. Muse checks saved sessions by exporting to a private temporary directory. A crash may leave this file behind. Starting a new conversation or revoking a device does not erase existing history.
+All device profiles allow the CLI to retain context on disk. A follow-up can refer to earlier turns. The connector keeps native IDs in the private device file. Muse checks saved sessions by exporting to a private temporary directory. A crash may leave this file behind. Starting a new conversation or revoking a device does not erase existing history. Upgrading a temporary profile enables local retention. Failed jobs log only allowlisted diagnostic metadata in a separate user log directory. See [log contents and rotation](docs/troubleshooting.md#local-error-log).
 
 ## Diagnostics
 

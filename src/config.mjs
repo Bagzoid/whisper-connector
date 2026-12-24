@@ -72,11 +72,9 @@ export function validate(data) {
     if (!modes[kind].includes(mode) || typeof model !== 'string' || !/^[a-zA-Z0-9][\w.:/-]{0,127}$/.test(model) ||
         typeof cwd !== 'string' || !isAbsolute(expand(cwd)) || typeof bin !== 'string' ||
         !(isAbsolute(expand(bin)) || /^[\w][\w.-]*$/.test(bin))) throw Error('Invalid profile settings: '+name);
-    const session = a.session === undefined
-      ? (data.version === 1 && kind !== 'codex' ? 'temporary' : 'persistent') : a.session;
-    if (!['persistent','temporary'].includes(session)) throw Error('Invalid profile session: '+name);
+    if ('session' in a && !['persistent','temporary'].includes(a.session)) throw Error('Invalid profile session: '+name);
     if ('id' in a && (typeof a.id!=='string'||!uuid.test(a.id)||profiles.some(p=>p.id===a.id))) throw Error('Invalid or duplicate agent ID');
-    profiles.push({...(a.id?{id:a.id}:{}),name,kind,enabled,model,mode,cwd:expand(cwd),bin,confirm,session});
+    profiles.push({...(a.id?{id:a.id}:{}),name,kind,enabled,model,mode,cwd:expand(cwd),bin,confirm});
   }
   return {server:data.server,device:data.device,profiles};
 }
@@ -100,7 +98,7 @@ export function discover(config) {
   return rows.map(p => {
     const file = binary(p.bin);
     const status = !file ? 'not-found' : p.enabled ? 'enabled' : 'not-configured';
-    return {name:p.name || null,kind:p.kind,status,session:p.session,confirm:p.confirm,bin:file || p.bin,modes:modes[p.kind]};
+    return {name:p.name || null,kind:p.kind,status,confirm:p.confirm,bin:file || p.bin,modes:modes[p.kind]};
   });
 }
 export function resolveProfile(profile) {

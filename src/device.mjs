@@ -1,4 +1,5 @@
 import {stableRoute} from './identity.mjs';
+import {logFailure} from './diagnostics.mjs';
 import pkg from '../package.json' with {type:'json'};
 import { failure, failures } from './failures.mjs';
 import { readFileSync, existsSync, unlinkSync } from 'node:fs';
@@ -44,12 +45,8 @@ export function destinations(profiles, saved) {
     const {confirm,session,...settings} = profile;
     const key = JSON.stringify(confirm === false ? {...settings,confirm} : settings);
     const previous = saved.find(p => p.key === key);
-    const oldMode = profile.kind === 'codex' ? 'persistent' : 'temporary';
-    if (previous && (previous.session ?? oldMode) === session) {
-      if (previous.session) return previous;
-      return {...previous,session,ref:previous.ref+'.'+session};
-    }
-    return {key,session,ref:profile.kind+'.'+profile.name+'.'+randomUUID()+'.'+session};
+    if(previous)return previous;
+    return {key,ref:profile.kind+'.'+profile.name+'.'+randomUUID()+'.persistent'};
   });
 }
 
@@ -109,7 +106,7 @@ export async function sync(config, send = devicePost) {
 }
 
 // The agent and capabilities come from the local configuration, never the job.
-export async function pollOnce({state,profiles}, confirm, answer, send = devicePost, signal) {
+export async function pollOnce({state,profiles,diagnose}, confirm, answer, send = devicePost, signal) {
   const {connectionId,server,token} = state;
   const poll = {connectionId,generation:state.generation,...report(state,profiles)};
   if (Buffer.byteLength(JSON.stringify(poll))>8192) delete poll.details;
@@ -117,29 +114,33 @@ export async function pollOnce({state,profiles}, confirm, answer, send = deviceP
   if (job === null) return;
   if (!job?.id || job.connectionId !== connectionId) throw Error('Invalid job');
   const index = state.profiles.findIndex(p=>p.ref === job.threadRef);
-  if (index < 0 || !profiles[index] || (job.newDialog !== undefined &&
-      (typeof job.newDialog !== 'boolean' || (job.newDialog && profiles[index].session !== 'persistent')))) {
-    await send(server,'result',{connectionId,turnId:job.id,status:'failed',errorCode:'invalid_job'},token);
-    return;
-  }
   const route = state.profiles[index], profile = profiles[index];
   const multi=job.chatId!==undefined||job.chatMode!==undefined;
-  if(multi&&(!validChat(job.chatId,job.chatMode)||profile.session!=='persistent'&&job.chatMode!=='start')){
-    await send(server,'result',{connectionId,turnId:job.id,status:'failed',errorCode:'invalid_job'},token);
-    return;
+  let stage='validation';
+  const finish=body=>{
+    if(body.status==='failed')diagnose?.({turnId:job.id,kind:profile?.kind,mode:job.chatMode,
+      stage,code:body.errorCode?.replace(/_[0-9]{10}$/,'')});
+    return send(server,'result',body,token);
+  };
+  if(!route||!profile||(job.newDialog!==undefined&&typeof job.newDialog!=='boolean')||
+      (multi&&!validChat(job.chatId,job.chatMode))){
+    return finish({connectionId,turnId:job.id,status:'failed',errorCode:'invalid_job'});
   }
   let title;
   await run({...state,threadRef:route.ref}, text=>!signal?.aborted && (profile.confirm === false || confirm(profile,text,job.newDialog)), async text=>{
     try {
+      stage='execution';
       if (unavailable.has(profile)) throw failure(health.get(profile).issue);
       const result = await answer(profile,route,text,job.newDialog,multi?{
         chatId:job.chatId,mode:job.chatMode,onTitle:value=>{title=value}
       }:undefined);
+      stage='result';
       const info = health.get(profile) || {};
       delete info.issue;
       if (info.auth==='required') delete info.auth;
       return result;
     } catch (error) {
+      if(error?.stage)stage=error.stage;
       const info = health.get(profile) || {};
       info.issue = failures.has(error?.code) ? error.code : 'agent_error';
       if (info.issue==='auth_required') info.auth='required';
@@ -152,7 +153,7 @@ export async function pollOnce({state,profiles}, confirm, answer, send = deviceP
     (_,action,body)=>{
       if(action==='jobs/next')return {job};
       if(body.status==='answered'&&title&&Buffer.byteLength(JSON.stringify({...body,title}))<=65536)body.title=title;
-      return send(server,'result',body,token);
+      return finish(body);
     },true);
 }
 
@@ -163,13 +164,12 @@ function validChat(id,mode){
 // Commit a new binding only after a successful turn. The server cannot supply a native ID.
 export async function answerTurn(state,p,route,text,newDialog,signal,execute,save=savePrivate,chat) {
   if(chat&&!validChat(chat.chatId,chat.mode))throw lostThread();
-  const persistent = p.session === 'persistent';
-  let previous = persistent && !newDialog ? route.threadId : undefined;
+  let previous = !newDialog ? route.threadId : undefined;
   if(chat){
     previous=route.chats?.[chat.chatId];
     if(chat.mode==='adopt')previous ||= route.threadId;
     if(chat.mode==='restore'||chat.mode==='start')previous=undefined;
-    else if(!previous)throw lostThread();
+    else if(!previous)throw Object.assign(lostThread(),{stage:'binding'});
   }
   let title;
   let answer, id;
@@ -183,7 +183,7 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
       catch (error) { if (previous && !failures.has(error.code)) throw lostThread(); throw error; }
       try { answer = await ask(client,id,text,600000,p); }
       finally { if (!signal.aborted) await inspectCodex(client,p); }
-      if(chat&&persistent&&!signal.aborted){
+      if(chat&&!signal.aborted){
         try{
           const {thread}=await client.request('thread/read',{threadId:id,includeTurns:false});
           if(thread?.id===id&&typeof thread.name==='string'&&thread.name!==id&&thread.name.length<=80)
@@ -195,7 +195,7 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
       client.close();
     }
   }
-  if(chat&&persistent){
+  if(chat){
     if(!id||(previous&&id!==previous))throw lostThread();
     if(route.chats?.[chat.chatId]!==id){
       const backup={...route};
@@ -206,7 +206,7 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
       }
     }
     if(title)chat.onTitle?.(title);
-  } else if (persistent && id !== route.threadId) {
+  } else if (id !== route.threadId) {
     route.threadId = id;
     save(state);
   }
@@ -215,6 +215,7 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
 
 export async function listen(config, confirm, signal, onReady) {
   const session = await sync(config);
+  session.diagnose=logFailure;
   if (!session.profiles.length) throw Error('No profiles enabled');
   const previous=session.state.lastStartedVersion;
   if(previous!==pkg.version){

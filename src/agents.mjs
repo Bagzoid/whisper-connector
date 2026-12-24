@@ -24,7 +24,7 @@ function launch(kind, args, input, cwd, signal, timeout = 600000, bin = agents[k
   });
 }
 
-export async function doctor(kind, cwd, {bin,model,session} = {}) {
+export async function doctor(kind, cwd, {bin,model} = {}, legacy=false) {
   const args = kind === 'muse' ? ['exec', '--help'] : kind === 'opencode' ? ['run', '--help'] : ['--help'];
   // agy 1.5.x печатает --help в stderr (stdout пуст) — для проверки флагов
   // собираем оба потока; runtime-парсинг launch() не трогаем.
@@ -34,12 +34,12 @@ export async function doctor(kind, cwd, {bin,model,session} = {}) {
       (error, stdout, stderr) => error ? reject(Error('Local CLI failed')) : resolve(String(stdout) + String(stderr)));
   });
   const flags = {
-    muse: ['--workspace', '--prompt-file', '--json', '--no-session-log'],
-    claude: ['--tools', '--permission-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format'],
+    muse: ['--workspace', '--prompt-file', '--json', legacy?'--no-session-log':'--session-id'],
+    claude: ['--tools', '--permission-mode', '--strict-mcp-config', legacy?'--no-session-persistence':'--resume', '--output-format'],
     antigravity: ['--input-format', '--output-format', '--disable-slash-commands'],
     opencode: ['--format', '--session', '--model', '--continue'],
   };
-  if (session === 'persistent') flags[kind].push({claude:'--resume',muse:'--session-id',antigravity:'--conversation',opencode:'--session'}[kind]);
+  if (!legacy && kind==='antigravity') flags[kind].push('--conversation');
   if (model && model !== 'default') flags[kind].push('--model');
   if (!flags[kind].every(flag => help.includes(flag))) throw Error('Incompatible CLI');
 }
@@ -87,11 +87,14 @@ const validId = id => typeof id === 'string' && (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3
 
 // One approved request per process. Never interpolate incoming text into a command line.
 export async function askOnce(kind, text, cwd, signal, execute = launch, options = {}) {
-  return (await askSession(kind,text,cwd,signal,execute,{...options,session:'temporary'})).answer;
+  return (await invoke(kind,text,cwd,signal,execute,options,undefined,false)).answer;
 }
 
-export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model,session}={},previous) {
-  const persist = session === 'persistent';
+export function askSession(kind,text,cwd,signal,execute=launch,options={},previous) {
+  return invoke(kind,text,cwd,signal,execute,options,previous,true);
+}
+
+async function invoke(kind,text,cwd,signal,execute,{bin,model},previous,persist) {
   const resume = persist && previous !== undefined;
   if (resume && !validId(previous)) throw lostThread();
   const museId = kind === 'muse' && persist ? previous ?? randomUUID() : undefined;
@@ -122,7 +125,10 @@ export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model,
       if (resume) {
         try {
           await execute(kind,['export','--session',previous,'--out',join(temp,'check.json')],'',cwd,signal,30000,bin);
-        } catch { throw lostThread(); }
+        } catch(error) {
+          const cause=error?.code && error.code!=='agent_error'?error:lostThread();
+          throw Object.assign(cause,{stage:'export'});
+        }
       }
       args = ['exec','--workspace',cwd,'--json',...(persist ? ['--session-id',museId] : ['--no-session-log']),'--prompt-file',file];
     } else throw Error('Unsupported agent');

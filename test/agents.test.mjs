@@ -83,7 +83,7 @@ test('starts the selected executable and reads only final output', {skip: proces
   for (const [kind, result] of Object.entries(outputs)) {
     const source = `#!/usr/bin/env node
 const args = process.argv.slice(2);
-if (args.includes('--help')) console.log('--workspace --prompt-file --json --no-session-log --tools --permission-mode --strict-mcp-config --no-session-persistence --output-format --input-format --disable-slash-commands --format --session --model --continue');
+if (args.includes('--help')) console.log('--workspace --prompt-file --json --session-id --conversation --resume --no-session-log --tools --permission-mode --strict-mcp-config --no-session-persistence --output-format --input-format --disable-slash-commands --format --session --model --continue');
 else {
   let input = require('node:fs').readFileSync(args.includes('--prompt-file') ? args.at(-1) : 0, 'utf8');
   if (args.includes('--input-format')) input = JSON.parse(input).message.content;

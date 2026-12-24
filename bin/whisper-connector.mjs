@@ -8,13 +8,14 @@ import {title, help, configHelp, updateHelp} from '../src/help.mjs';
 import {update, UpdateError} from '../src/update.mjs';
 
 import {manage,Usage} from '../src/manage.mjs';
-import {migrateConfig} from '../src/identity.mjs';
+import {migrateConfig,retentionChanges} from '../src/identity.mjs';
 const args = process.argv.slice(2);
 const json = args.includes('--json');
 const unattended = args.includes('--non-interactive');
 const [action, ...rest] = args.filter(x => !['--json','--non-interactive'].includes(x));
 const command=action==='pair'?'login':action;
 let migration;
+const retentionWarning=names=>'Session retention change: local CLIs may now save chat history on disk for '+names.join(', ')+'. Old chats may need a reviewed excerpt to resume.';
 function prepareConfig({explicit=false,dryRun=false}={}){
   const {data,report}=migrateConfig({dryRun});
   if(report.needed||explicit){
@@ -23,6 +24,7 @@ function prepareConfig({explicit=false,dryRun=false}={}){
       const label=report.from===report.to?'Config v'+report.to+(report.fromFormat==='object'?' · object → array':''):'Config v'+report.from+' → v'+report.to;
       const result=!report.needed?'already current':dryRun?'preview':'migration complete';
       console.log(label+' · '+result+' · IDs kept: '+report.kept.length+' · new: '+report.added.length);
+      if(report.retentionChanged.length)console.warn(retentionWarning(report.retentionChanged));
       if(report.added.length)console.log('New IDs for:',report.added.join(', '));
       if(report.unmatched)console.warn('Unmatched previous profiles:',report.unmatched,'· Their chats may not resume.');
       if(report.backup)console.log('Backup:',report.backup);
@@ -54,6 +56,8 @@ async function readCode(server) {
   finally { rl.close(); }
 }
 
+import {logPath} from '../src/diagnostics.mjs';
+
 function configuration() {
   const sub = rest[0] && !rest[0].startsWith('-') ? rest[0] : 'show';
   const options = rest.slice(sub===rest[0]?1:0);
@@ -66,6 +70,7 @@ function configuration() {
   }
   const filtered = sub==='show' && options.length===2 && options[0]==='--profile';
   if (options.length && !filtered) throw Error('Unexpected options');
+  if (sub==='log-path') return json ? show({logPath:logPath()}) : console.log(logPath());
   if (sub==='path') return json ? show({configPath}) : console.log(configPath);
   if (sub==='schema') return console.log(readFileSync(new URL('../config.schema.json',import.meta.url),'utf8').trim());
   if (!['show','validate'].includes(sub)) throw Error('Unexpected options');
@@ -73,11 +78,11 @@ function configuration() {
   const {data,config} = readConfig();
   const warnings = [];
   if (data.version===1) warnings.push('Older config. Omitted confirm means manual approval. Preserve existing settings when upgrading.');
-  if (config.profiles.some(p=>p.session==='temporary')) warnings.push('Temporary profiles cannot resume chats. Removing this setting changes the destination.');
+  const changes=retentionChanges(data,config);
+  if(changes.length)warnings.push(retentionWarning(changes));
   if (!json && sub==='show') for (const warning of warnings) console.error(warning);
   if (sub==='validate') return show({valid:true,...(warnings.length?{warnings}:{})});
-  const entries = config.profiles.filter(p=>!filtered || p.name===options[1]).map(({name,session,...settings})=>
-    [name,session==='temporary'||(data.version===1&&settings.kind!=='codex')?{...settings,session}:settings]);
+  const entries = config.profiles.filter(p=>!filtered || p.name===options[1]).map(({name,...settings})=>[name,settings]);
   const agents=data.version===3?entries.map(([name,p])=>({name,...p})):Object.fromEntries(entries);
   if (filtered && !entries.length) throw Error('Unknown profile');
   const settings = {version:data.version,server:config.server,device:config.device,agents};

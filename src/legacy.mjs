@@ -39,7 +39,7 @@ async function main() {
   });
   try {
     if (kind !== 'codex') {
-      await doctor(kind, state.cwd);
+      await doctor(kind, state.cwd, {}, true);
       console.log('Experimental single questions. Local CLI permissions, hooks and billing apply. Use an isolated test account and project.');
     }
     if (kind === 'codex') client = await openCodex(state.cwd);
