@@ -8,7 +8,7 @@ import {openThread} from '../src/codex.mjs';
 test('modes validate, old defaults and local route isolation',()=>{
   const config=initial();
   assert.ok(validate(config).profiles.every(p=>p.session==='persistent'));
-  for(const a of Object.values(config.agents))delete a.session;
+  for(const a of Object.values(config.agents)){delete a.session;delete a.id} // Pre-UUID profiles
   const old=validate({...config,version:1}).profiles;
   assert.ok(old.every(p=>p.session===(p.kind==='codex'?'persistent':'temporary')));
   const routes=destinations(old,[]);

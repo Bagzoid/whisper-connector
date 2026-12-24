@@ -1,3 +1,4 @@
+import {stableRoute} from './identity.mjs';
 import pkg from '../package.json' with {type:'json'};
 import { failure, failures } from './failures.mjs';
 import { readFileSync, existsSync, unlinkSync } from 'node:fs';
@@ -37,6 +38,7 @@ export async function check(profile) {
 
 export function destinations(profiles, saved) {
   return profiles.map(profile => {
+    if(profile.id)return stableRoute(profile,saved);
     // Pre-v2 keys represent manual approval. Preserve their existing threads.
     // Switching policy rotates the route so pending jobs cannot inherit a new policy.
     const {confirm,session,...settings} = profile;
@@ -87,19 +89,29 @@ export async function sync(config, send = devicePost) {
       profiles.push(blocked);
     }
   }
-  state.profiles = destinations(profiles,state.profiles);
+  const saved=[...state.profiles,...(state.disabled||[])];
+  state.profiles = destinations(profiles,saved);
+  const disabled=config.profiles.filter(p=>!p.enabled);
+  state.disabled=saved.filter(r=>disabled.some(p=>p.id===r.ref.split('.')[2]));
+  state.generation=randomUUID();
   savePrivate(state);
   const payload = {connectionId:state.connectionId,profiles:state.profiles.map(p=>p.ref),...report(state,profiles)};
   // Earlier servers accept 8 KiB. Poll carries the same metadata on the next request.
   if (Buffer.byteLength(JSON.stringify(payload))>8192) delete payload.details;
-  await send(state.server,'sync',payload,state.token);
+  payload.generation=state.generation;
+  payload.inventory=profiles.map((p,i)=>({name:p.name,ref:state.profiles[i].ref,revision:state.profiles[i].revision}));
+  try { await send(state.server,'sync-v3',payload,state.token); }
+  catch(error){
+    if(error.message==='HTTP 404')throw Error('Whisper 0.9 or newer is required for sync-v3');
+    throw error;
+  }
   return {state,profiles,unavailable:profiles.filter(p=>unavailable.has(p)).map(p=>p.name)};
 }
 
 // The agent and capabilities come from the local configuration, never the job.
 export async function pollOnce({state,profiles}, confirm, answer, send = devicePost, signal) {
   const {connectionId,server,token} = state;
-  const poll = {connectionId,...report(state,profiles)};
+  const poll = {connectionId,generation:state.generation,...report(state,profiles)};
   if (Buffer.byteLength(JSON.stringify(poll))>8192) delete poll.details;
   const {job} = await send(server,'poll',poll,token,signal);
   if (job === null) return;
@@ -201,9 +213,15 @@ export async function answerTurn(state,p,route,text,newDialog,signal,execute,sav
   return answer;
 }
 
-export async function listen(config, confirm, signal) {
+export async function listen(config, confirm, signal, onReady) {
   const session = await sync(config);
   if (!session.profiles.length) throw Error('No profiles enabled');
+  const previous=session.state.lastStartedVersion;
+  if(previous!==pkg.version){
+    session.state.lastStartedVersion=pkg.version;
+    savePrivate(session.state);
+  }
+  onReady?.(previous);
   if (session.unavailable.length) console.warn('Unavailable until restart:',session.unavailable.join(', '));
   while (!signal.aborted) {
     await pollOnce(session, confirm, (p,route,text,newDialog,chat) =>

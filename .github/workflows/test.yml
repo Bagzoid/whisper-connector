@@ -16,5 +16,5 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
-      - run: npm run demo
+      - run: node bin/whisper-connector.mjs --version
       - run: npm pack --dry-run

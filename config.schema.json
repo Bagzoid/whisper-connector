@@ -5,17 +5,18 @@
   "additionalProperties":false,
   "required":["version","server","device","agents"],
   "properties":{
-    "version":{"enum":[1,2]},
+    "version":{"enum":[1,2,3]},
     "server":{"type":"string","pattern":"^https://[^/@?#\\s]+$"},
     "device":{"type":"string","minLength":1,"maxLength":80,"pattern":"^[^/\\\\]+$"},
     "agents":{
       "type":"object","maxProperties":32,
-      "propertyNames":{"pattern":"^[A-Za-z0-9_-]{1,48}$"},
+      "propertyNames":{"minLength":1,"maxLength":64,"pattern":"^[^/\\\\\\p{C}]+$"},
       "additionalProperties":{
         "type":"object","additionalProperties":false,"required":["enabled"],
         "properties":{
-          "session":{"enum":["persistent","temporary"],"description":"v2 defaults to persistent. v1 keeps the previous agent default."},
-          "confirm":{"type":"boolean","description":"Require terminal review. Defaults to false in v2 and true in v1."},
+          "id":{"type":"string","format":"uuid","description":"Generated automatically. Keep when renaming."},
+          "session":{"deprecated":true,"enum":["persistent","temporary"],"description":"Compatibility only. Omit for independent, resumable chats in Whisper."},
+          "confirm":{"type":"boolean","description":"Require terminal review. Defaults to false in v2 and v3, true in v1."},
           "enabled":{"type":"boolean","default":false},
           "kind":{"enum":["codex","claude","muse","antigravity","opencode"]},
           "mode":{"enum":["read-only","sandbox","full-access","no-tools","native"]},

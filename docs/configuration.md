@@ -4,7 +4,7 @@ Run `whisper-connector init` from the project folder. Use the [example](../confi
 
 - `server` is a canonical HTTPS origin without a trailing slash. The default is https://whisper.bagzoid.com. The server must support the [device protocol](protocol.md).
 - `device` sets the display label at login. To rename, log out and pair again.
-- `agents` holds up to 32 profiles. Names use 1–48 letters, digits, underscores or hyphens. The name defaults to the agent kind when `kind` is omitted, so custom names need `kind`. Set `enabled` explicitly.
+- `agents` holds up to 32 profiles. Version 3 uses unique display names of up to 64 characters, including spaces and Unicode. Path separators and control characters are rejected. Keep each generated `id` when editing the JSON key. Add a different agent with `add KIND` or omit its ID in the file. The name defaults to the agent kind when `kind` is omitted, so custom names need `kind`. Set `enabled` explicitly.
 - `bin` is an executable name, absolute path or ~/ path, without arguments. Lookup checks PATH, ~/.local/bin, /opt/homebrew/bin and /usr/local/bin. Use an absolute path for another installation. `cwd` is the project folder. Init uses your current directory. Omission uses your home directory, so set it explicitly for project work.
 - `model` defaults to `default`, leaving the choice to the CLI. For a specific model use its provider ID. Compatibility checks cannot confirm account access.
 - `mode` is local. Unsupported combinations fail validation. No job can change it.
@@ -17,7 +17,7 @@ Run `whisper-connector init` from the project folder. Use the [example](../confi
 | [Antigravity](agents/antigravity.md) | native | — |
 | [OpenCode](agents/opencode.md) | native | — |
 
-Stop the listener before editing. Run doctor and restart to sync. If all profiles are disabled, run `sync` explicitly to withdraw them. A new route starts a new conversation. Reopen Agents to refresh the list.
+Stop the listener before editing. Run doctor and restart to sync. If all profiles are disabled, run `sync` explicitly to withdraw them. Use `list`, `edit NAME --name "New name"`, `edit NAME --enabled false`, or `remove NAME`. Use `--yes` for unattended removal. Disabling retains local sessions. Removing and syncing drops their bindings. Recreating the same name creates an independent agent. Reopen Agents to refresh the list.
 
 Setup commands support `--json` and `--non-interactive`. For automated login pipe a one-time code from a trusted source on stdin. Run `start --non-interactive` without a terminal when all enabled profiles are automatic. If any enabled profile requires review, start in a terminal. Only manual requests prompt, but while a prompt waits, subsequent requests on that computer must wait too.
 
@@ -25,11 +25,24 @@ Setup commands support `--json` and `--non-interactive`. For automated login pip
 
 Set `"confirm": true` per profile for manual review. Type `yes` for a normal request or `FULL ACCESS` in full-access mode. Other answers decline. Set `"confirm": false` to run automatically. This setting does not change agent permissions.
 
-New v2 configs default to automatic. Existing v1 configs default to manual. To migrate one profile, set its flag explicitly and keep version 1. Switching the version to 2 affects every omitted flag. Changing the effective policy creates a new route and conversation. The legacy single-agent command still requires confirmation.
+New profiles default to automatic. Before pairing, starting, syncing or managing old profiles, the connector backs up the old config next to it and migrates to v3. It preserves v1 manual defaults and temporary sessions. Exact local matches retain their previous UUID. Changing model, permissions, executable, directory or approval invalidates queued work. Changing directories also clears native session bindings. A display override in Whisper Devices can be cleared to show the local name again.
 
 ## Sessions
 
-Alpha 8 stores an independent local session for each persistent Whisper chat. Config v2 defaults to persistent for all agents. With v1, Codex defaults to persistent and the other agents to temporary. Set the profile's session field explicitly to override this. Updating confirmation, mode, project, executable, model or session policy changes the destination. Refresh Agents after sync. Update the server before starting Alpha 8.
+Whisper selects a chat for each message. A new chat starts a fresh session. The connector keeps the mapping from chat to native session locally and resumes only that chat. A missing binding requires an explicit restart or a reviewed excerpt. Previously opened desktop chats are not imported.
 
-- **persistent** reuses the saved local session for the selected chat after a restart. Missing bindings fail closed. Start a new chat or review a short excerpt in Whisper to restore context. Only the most recent legacy session can be adopted.
-- **temporary** starts a separate context on each turn. The provider or local CLI may retain records. Whisper still keeps question and reply history.
+Leave the session field out of new profiles. Existing v2 profiles with `"session": "persistent"` can omit it without changing their destination. Existing `temporary` profiles still request independent turns and can disable local session logs on some CLIs. Create a separate profile to change session retention or provider. Version 1 defaults to temporary for agents other than Codex. Check the effective settings before migrating.
+
+## CLI reference
+
+Use `config --help` for field names and accepted modes. `config show --profile NAME` includes resolved defaults. `config schema` prints the bundled JSON Schema. `config validate` checks the whole file, including mode compatibility. These commands do not execute agents or access pairing credentials. Settings may contain private local paths.
+
+## Migration and startup
+
+Run `whisper-connector config migrate --dry-run` to preview a migration without writing files, launching agents or contacting the server. It checks local bindings for older configs. Check unmatched profiles before proceeding. Use `config migrate` to apply now or let `start` migrate automatically. A completed migration prints the backup path. Add `--json` to either migration command for a structured report.
+
+Startup prints the installed version. After a successful device sync, the listener remembers its version locally and reports changes on subsequent starts. The first run has no previous version to compare. Pairing again resets that record. There is no built-in log file. Manual confirmation prints request text in the terminal, so keep terminal recordings private.
+
+## Older installations
+
+For an existing single-agent pairing use `start NAME` or `status NAME`. For the former default profile specify `default` explicitly. Create new pairings with `init` and `login`. Revoke older tokens separately. See [updates](../README.md#update).

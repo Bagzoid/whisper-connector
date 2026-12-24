@@ -41,25 +41,28 @@ export function binary(value, path = process.env.PATH || '') {
 }
 export function initial() {
   const entries = Object.entries(agents).map(([kind, bin]) => [kind, {
-    kind, enabled:false, confirm:false, session:'persistent', bin, cwd:process.cwd(), model:'default', mode:modes[kind][0],
+    id:randomUUID(), kind, enabled:false, confirm:false, bin, cwd:process.cwd(), model:'default', mode:modes[kind][0],
   }]);
-  return {version:2, server:'https://whisper.bagzoid.com', device:hostname().split('.')[0] || 'Computer', agents:Object.fromEntries(entries)};
+  return {version:3, server:'https://whisper.bagzoid.com', device:hostname().split('.')[0] || 'Computer', agents:Object.fromEntries(entries)};
 }
-export function init() {
+export function init(data=initial()) {
   mkdirSync(dir, {recursive:true,mode:0o700});
   if (existsSync(configPath)) throw Error('Configuration already exists');
-  writeFileSync(configPath, JSON.stringify(initial(),null,2)+'\n', {flag:'wx',mode:0o600});
+  validate(data);
+  writeFileSync(configPath, JSON.stringify(data,null,2)+'\n', {flag:'wx',mode:0o600});
 }
 const record = obj => obj && typeof obj === 'object' && !Array.isArray(obj);
 const only = (obj, keys) => record(obj) && Object.keys(obj).every(k => keys.includes(k));
+export const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+export const validName=s=>typeof s==='string' && s===s.trim() && s.length>0 && s.length<=64 && !/[\/\\\p{C}\p{Zl}\p{Zp}]/u.test(s);
 export function validate(data) {
-  if (!only(data,['version','server','device','agents']) || ![1,2].includes(data.version) ||
+  if (!only(data,['version','server','device','agents']) || ![1,2,3].includes(data.version) ||
       typeof data.device !== 'string' || !data.device.trim() || data.device.length > 80 ||
       /[\\/\p{C}]/u.test(data.device) || !record(data.agents) || Object.keys(data.agents).length > 32 ||
       typeof data.server !== 'string' || origin(data.server) !== data.server) throw Error('Invalid config');
   const profiles = [];
   for (const [name, a] of Object.entries(data.agents)) {
-    if (!/^[\w-]{1,48}$/.test(name) || !only(a,['kind','enabled','bin','cwd','model','mode','confirm','session'])) throw Error('Invalid profile');
+    if (!(data.version===3 ? validName(name) : /^[\w-]{1,48}$/.test(name)) || !only(a,['id','kind','enabled','bin','cwd','model','mode','confirm','session'])) throw Error('Invalid profile');
     const {kind = name, enabled, confirm = data.version === 1, model = 'default', cwd = '~'} = a;
     if (typeof kind !== 'string' || !Object.hasOwn(agents,kind) || typeof enabled !== 'boolean' || typeof confirm !== 'boolean') throw Error('Invalid agent');
     const {mode=modes[kind][0],bin=agents[kind]} = a;
@@ -69,12 +72,20 @@ export function validate(data) {
     const session = a.session === undefined
       ? (data.version === 1 && kind !== 'codex' ? 'temporary' : 'persistent') : a.session;
     if (!['persistent','temporary'].includes(session)) throw Error('Invalid profile session: '+name);
-    profiles.push({name,kind,enabled,model,mode,cwd:expand(cwd),bin,confirm,session});
+    if ('id' in a && (typeof a.id!=='string'||!uuid.test(a.id)||profiles.some(p=>p.id===a.id))) throw Error('Invalid or duplicate agent ID');
+    profiles.push({...(a.id?{id:a.id}:{}),name,kind,enabled,model,mode,cwd:expand(cwd),bin,confirm,session});
   }
   return {server:data.server,device:data.device,profiles};
 }
+export function readConfig() {
+  let data;
+  try { data = JSON.parse(readFileSync(configPath,'utf8')); }
+  catch { throw Error('Invalid config'); }
+  const config = validate(data);
+  return {data,config};
+}
 export function loadConfig() {
-  return validate(JSON.parse(readFileSync(configPath,'utf8')));
+  return readConfig().config;
 }
 export function discover(config) {
   const rows = config ? [...config.profiles] : [];

@@ -1,34 +1,40 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
-import { configPath, credentials, discover, init, loadConfig, modes } from '../src/config.mjs';
+import { configPath, credentials, discover, loadConfig, readConfig, modes } from '../src/config.mjs';
 import { login, logout, listen, loadDevice, check, sync } from '../src/device.mjs';
-import { demo } from '../src/demo.mjs';
+import pkg from '../package.json' with {type:'json'};
+import {title, help, configHelp, updateHelp} from '../src/help.mjs';
+import {update, UpdateError} from '../src/update.mjs';
 
+import {manage,Usage} from '../src/manage.mjs';
+import {migrateConfig} from '../src/identity.mjs';
 const args = process.argv.slice(2);
 const json = args.includes('--json');
 const unattended = args.includes('--non-interactive');
-const [command, ...rest] = args.filter(x => !['--json','--non-interactive'].includes(x));
-const help = `Whisper Connector • Alpha 7
-  init       Create disabled profiles in ~/.config/whisper-connector/config.json
-  discover   Locate supported CLIs without running them
-  doctor     Check enabled profiles without a model prompt (optional --profile NAME)
-  login      Pair a computer with a one-time code (stdin with --non-interactive)
-  sync       Publish enabled profile names and withdraw removed profiles
-  start      Sync and listen using the local confirmation policy of each profile
-  status     Show local pairing and enabled profiles
-  logout     Revoke this computer and remove its credentials
-  demo       Run an offline example
-Options: --json, --non-interactive for setup commands. Start supports --non-interactive for automatic profiles only.
-Session per profile: persistent (v2 default) or temporary (independent requests).
-Config v2: confirm defaults to false. Set confirm: true per profile for terminal review.
-Config v1 keeps manual review unless confirm is explicitly false.
-Profiles: codex, claude, muse, antigravity, opencode. See AGENTS.md and config.schema.json.
-Legacy: setup [profile] [agent], start <profile>, status <profile>, doctor <agent>.`;
+const [action, ...rest] = args.filter(x => !['--json','--non-interactive'].includes(x));
+const command=action==='pair'?'login':action;
+let migration;
+function prepareConfig({explicit=false,dryRun=false}={}){
+  const {data,report}=migrateConfig({dryRun});
+  if(report.needed||explicit){
+    migration=report;
+    if(!json){
+      const label=report.from===report.to?'Config v'+report.to:'Config v'+report.from+' → v'+report.to;
+      const result=!report.needed?'already current':dryRun?'preview':'migration complete';
+      console.log(label+' · '+result+' · IDs kept: '+report.kept.length+' · new: '+report.added.length);
+      if(report.added.length)console.log('New IDs for:',report.added.join(', '));
+      if(report.unmatched)console.warn('Unmatched previous profiles:',report.unmatched,'· Their chats may not resume.');
+      if(report.backup)console.log('Backup:',report.backup);
+      if(dryRun)console.log('No changes made.');
+    }
+  }
+  return data;
+}
 function show(data) {
-  if (json) console.log(JSON.stringify(data));
+  if (json) console.log(JSON.stringify(migration?{...data,migration}:data));
   else if (Array.isArray(data)) {
-    for (const p of data) console.log([p.name,p.kind,p.status,p.bin].filter(Boolean).join(' · '));
+    for (const p of data) console.log([p.name,p.kind,p.status,p.mode,p.bin].filter(Boolean).join(' · '));
     if (!data.length) console.log('No enabled profiles. Edit ' + configPath);
   } else console.log(Object.entries(data).map(([k,v])=>k+' = '+(Array.isArray(v)?v.join(', '):v)).join('\n'));
 }
@@ -48,24 +54,69 @@ async function readCode(server) {
   finally { rl.close(); }
 }
 
+function configuration() {
+  const sub = rest[0] && !rest[0].startsWith('-') ? rest[0] : 'show';
+  const options = rest.slice(sub===rest[0]?1:0);
+  if(sub==='migrate'){
+    if(options.length && (options.length!==1||options[0]!=='--dry-run'))throw Error('Unexpected options');
+    if(!existsSync(configPath))throw Error('Run init first');
+    prepareConfig({explicit:true,dryRun:options.length===1});
+    if(json)show({ok:true});
+    return;
+  }
+  const filtered = sub==='show' && options.length===2 && options[0]==='--profile';
+  if (options.length && !filtered) throw Error('Unexpected options');
+  if (sub==='path') return json ? show({configPath}) : console.log(configPath);
+  if (sub==='schema') return console.log(readFileSync(new URL('../config.schema.json',import.meta.url),'utf8').trim());
+  if (!['show','validate'].includes(sub)) throw Error('Unexpected options');
+  if (!existsSync(configPath)) throw Error('Run init first');
+  const {data,config} = readConfig();
+  const warnings = [];
+  if (data.version===1) warnings.push('Older config. Omitted confirm means manual approval. Preserve existing settings when upgrading.');
+  if (config.profiles.some(p=>p.session==='temporary')) warnings.push('Temporary profiles cannot resume chats. Removing this setting changes the destination.');
+  if (!json && sub==='show') for (const warning of warnings) console.error(warning);
+  if (sub==='validate') return show({valid:true,...(warnings.length?{warnings}:{})});
+  const agents = Object.fromEntries(config.profiles.filter(p=>!filtered || p.name===options[1]).map(({name,session,...settings})=>
+    [name,session==='temporary'||(data.version===1&&settings.kind!=='codex')?{...settings,session}:settings]));
+  if (filtered && !Object.keys(agents).length) throw Error('Unknown profile');
+  const settings = {version:data.version,server:config.server,device:config.device,agents};
+  if (json) show({configPath,settings,warnings});
+  else console.log(configPath+'\n'+JSON.stringify(settings,null,2));
+}
+
 async function main() {
-  if (!command || ['help','--help','-h'].includes(command) || rest.includes('--help'))
-    return json ? show({help,modes}) : console.log(help);
+  if (!command || ['help','--help','-h'].includes(command) || rest.includes('--help') || rest.includes('-h')) {
+    const topic = command==='help' ? rest[0] : command;
+    const text = topic==='config'?configHelp:topic==='update'?updateHelp:help;
+    return json ? show({version:pkg.version,help:text,modes}) : console.log(text);
+  }
+  if (['init','list','add','edit','remove'].includes(command))
+    return show(await manage(command,rest,!json&&!unattended&&process.stdin.isTTY,prepareConfig));
+  if (command==='config') return configuration();
+  if (command==='update') {
+    if (rest.length && (rest.length!==1 || rest[0]!=='--check')) throw Error('Unexpected options');
+    return show(update(rest[0]==='--check'));
+  }
+  if(command==='start'&&!json)console.log(title);
   const filter = command === 'doctor' && rest[0] === '--profile';
-  const legacy = !filter && (command === 'setup' || (['start','status','doctor'].includes(command) && rest.length) ||
-    (['start','status'].includes(command) && !existsSync(configPath)));
-  if (legacy && !json && !unattended) return import('../src/legacy.mjs');
+  if (args.length===2 && !json && !unattended && ['start','status'].includes(command) && rest.length===1 && /^[\w][\w-]{0,47}$/.test(rest[0]))
+    return import('../src/legacy.mjs');
   if (filter ? rest.length !== 2 : rest.length) throw Error('Unexpected options');
-  if (command === 'demo') return demo();
-  if (command === 'init') { init(); return show({configPath}); }
+  if (['--version','-v','version'].includes(command))
+    return json ? show({version:pkg.version}) : console.log('v'+pkg.version);
+  if (command==='demo') throw Error('Open Agents in Whisper to chat. Use doctor to check local profiles.');
+  if (command==='setup') throw Error('Use init and login to pair this computer.');
+  if (!['init','discover','status','doctor','login','logout','sync','start'].includes(command)) throw Error('Unknown command. See --help.');
   if (command === 'discover') return show(discover(existsSync(configPath) ? loadConfig() : null));
   if (!existsSync(configPath)) throw Error('Run init first');
+  if(command==='start'&&json)throw Error('Unexpected options');
+  if(['sync','start','login'].includes(command))prepareConfig();
   const config = loadConfig();
   const enabled = config.profiles.filter(p=>p.enabled && (!filter || p.name === rest[1]));
   if (filter && !enabled.length) throw Error('No profiles enabled');
   if (command === 'status') {
     const saved = existsSync(credentials) && loadDevice(config.server);
-    return show({server:config.server,device:saved?.label || config.device,paired:!!saved,enabled:enabled.map(p=>p.name),manual:enabled.filter(p=>p.confirm).map(p=>p.name)});
+    return show({version:pkg.version,server:config.server,device:saved?.label || config.device,paired:!!saved,enabled:enabled.map(p=>p.name),manual:enabled.filter(p=>p.confirm).map(p=>p.name)});
   }
   if (command === 'doctor') {
     const results = [];
@@ -94,14 +145,18 @@ async function main() {
   process.on('SIGINT',interrupt);
   process.on('SIGTERM',interrupt);
   try {
-    console.log('Starting',enabled.map(p=>p.name+' ('+p.mode+', '+p.session+', '+(p.confirm?'manual':'automatic')+')').join(', '),'on',config.server,'· Ctrl+C to stop');
+    console.log('Starting',enabled.map(p=>p.name+' ('+p.mode+', '+(p.confirm?'manual':'automatic')+')').join(', '),'on',config.server,'· Ctrl+C to stop');
     await listen(config, async (p,text,newDialog) => {
       if (!rl || stop.signal.aborted) return false;
-      console.log(JSON.stringify({profile:p.name,agent:p.kind,session:p.session,newDialog:!!newDialog,mode:p.mode,model:p.model,cwd:p.cwd,text})
+      console.log(JSON.stringify({profile:p.name,agent:p.kind,newDialog:!!newDialog,mode:p.mode,model:p.model,cwd:p.cwd,text})
         .replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'?'));
       const word = p.mode === 'full-access' ? 'FULL ACCESS' : 'yes';
       return await rl.question('Run and return the answer to '+config.server+'? Type '+word+': ',{signal:stop.signal}) === word;
-    },stop.signal);
+    },stop.signal,previous=>{
+      if(typeof previous==='string' && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(previous) && previous!==pkg.version)
+        console.log('Version changed: v'+previous+' → v'+pkg.version);
+      console.log('Connected · Listening on '+config.device);
+    });
   } finally {
     rl?.close();
     process.off('SIGINT',interrupt);
@@ -111,7 +166,7 @@ async function main() {
 
 main().catch(error => {
   if (process.exitCode === 130) return;
-  const message = /^(Manual profiles require a terminal|Already paired|No profiles enabled|Run init first|Wrong server|Invalid (profile|config|agent)|Configuration already exists|Check bin and cwd|HTTP [0-9]{3})/.exec(error.message)?.[0]
+  const message = error instanceof Usage || /^(Whisper 0.9|Invalid or duplicate agent ID|Configuration changed|Invalid profile: create)/.test(error.message) || error instanceof UpdateError || /^(Unexpected options|Unknown profile|Use init and login|Open Agents in Whisper|Unknown command)/.test(error.message) ? error.message : /^(Manual profiles require a terminal|Already paired|No profiles enabled|Run init first|Wrong server|Invalid (profile|config|agent)|Configuration already exists|Check bin and cwd|HTTP [0-9]{3})/.exec(error.message)?.[0]
     || 'Check configuration, CLI compatibility, terminal and server access. See --help.';
   if (json) show({ok:false,error:message});
   else console.error(message);

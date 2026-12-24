@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Bagzoid/whisper-connector/actions/workflows/test.yml/badge.svg"></a>
-  <img alt="Alpha 8" src="https://img.shields.io/badge/release-alpha%208-704FD5">
+  <img alt="Package version" src="https://img.shields.io/github/package-json/v/Bagzoid/whisper-connector?color=704FD5">
   <img alt="Node.js 22.12 or newer" src="https://img.shields.io/badge/Node.js-22.12%2B-357A52">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-605D70"></a>
 </p>
@@ -38,32 +38,33 @@
 > **You** — How much faster was it?<br>
 > **Codex** — Three seconds.
 
-One computer can host several projects and agents with a single pairing. Each persistent profile can keep multiple independent chats across restarts. Session support for Claude Code, Muse Code, Antigravity and OpenCode is experimental.
+One computer can host several projects and agents with a single pairing. Each project can have multiple independent chats. Choose a chat in Whisper and the connector resumes it after a restart. Session support for Claude Code, Muse Code, Antigravity and OpenCode is experimental.
 
 ## Quick start
 
-### 1. Try it offline
+> [!IMPORTANT]
+> Alpha 9 requires Whisper **0.9.0 or later** with device pairing enabled. Upgrade the server first. Already paired? Skip setup and follow [Update](#update) on each computer.
 
-With Git and Node.js 22.12+ installed, run the scripted demo. It uses no account, network access or model credits.
+### 1. Install the connector
+
+Use Git and Node.js 22.12 or newer. Keep the cloned folder in place. The global command links to it.
 
 ```bash
 git clone https://github.com/Bagzoid/whisper-connector.git
 cd whisper-connector
-npm run demo
+npm install --global .
+whisper-connector --version
 ```
 
 ### 2. Find your agents
 
-Install from the local checkout. This alpha has no npm registry release or runtime dependencies.
-
 ```bash
-npm install --global .
 cd ~/Projects/Website
 whisper-connector discover
 whisper-connector init
 ```
 
-Replace the example folder with an **isolated test project**. Discovery looks for installed binaries without running them. Init creates a configuration with every profile disabled.
+Replace the example folder with an **isolated test project**. Discovery looks for installed binaries without running them. Interactive init asks which agents to configure. Use `init --non-interactive` for disabled templates.
 
 <details>
 <summary><strong>Prefer to have your coding agent set this up?</strong></summary>
@@ -76,13 +77,21 @@ The [setup guide for agents](AGENTS.md) covers JSON output and non-interactive c
 
 </details>
 
-### 3. Choose a profile
+### 3. Review your profiles
 
-Edit `~/.config/whisper-connector/config.json`. Set the device name, then enable the profiles you want. Here is a complete example for two projects on one computer.
+Run `whisper-connector list` to see configured profiles. If you already selected your project in the wizard, continue to [pairing](#4-pair-and-start). To add a second project and rename it, run the following commands.
+
+```bash
+whisper-connector add codex --name "Backend" --cwd ~/Projects/Website
+whisper-connector edit "Backend" --name "Website backend"
+whisper-connector list
+```
+
+You can also edit `~/.config/whisper-connector/config.json`. This example is for a **new** configuration. The connector fills in missing IDs. Keep each existing ID when changing a name so its chats stay linked.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "server": "https://whisper.bagzoid.com",
   "device": "Laptop",
   "agents": {
@@ -90,8 +99,7 @@ Edit `~/.config/whisper-connector/config.json`. Set the device name, then enable
       "kind": "codex",
       "enabled": true,
       "cwd": "~/Projects/Website",
-      "mode": "read-only",
-      "session": "persistent"
+      "mode": "read-only"
     },
     "writing": {
       "kind": "claude",
@@ -112,25 +120,72 @@ Edit `~/.config/whisper-connector/config.json`. Set the device name, then enable
 
 ```bash
 whisper-connector doctor
-whisper-connector login
+whisper-connector pair
 whisper-connector start
 ```
 
 1. On your phone, open **Devices → Pair computer**. Enter the ten-minute code at the login prompt on your computer.
-2. After starting the connector, open Agents. Choose a computer, profile and agent. Review the question before sending.
+2. After starting the connector, open Agents. Choose a computer, profile and agent. Write or dictate a message and press the send arrow.
 3. Read the reply on your phone. Keep the computer awake and the connector running. Press **Ctrl+C** to stop.
 
-**Automatic by default in config v2.** Enabled profiles process requests from the paired server and send replies automatically. Check the [permissions](SECURITY.md) before enabling a profile, especially native or full access. Set `"confirm": true` on any profile to review its requests in the terminal. Older v1 configs keep manual review unless you set `"confirm": false` on a profile. Restart after editing. Use `whisper-connector status` to see which profiles require review.
+**Automatic by default in config v3.** Enabled profiles process requests from the paired server and send replies automatically. Check the [permissions](SECURITY.md) before enabling a profile, especially native or full access. Set `"confirm": true` on any profile to review its requests in the terminal. Restart after editing. Use `whisper-connector status` to see which profiles require review.
 
 ## Agent status
 
-Whisper 0.8 shows connected computers and profile checks in **Devices**. **Agents** keeps the conversation. Dictation and retries put editable text in the composer. Press the send arrow to submit it. One failed turn does not stop other profiles. A profile that fails startup checks stays unavailable until you fix it and restart the connector. See [troubleshooting](docs/troubleshooting.md).
+Open **Devices** to check computers and set a display name for each profile in Whisper. A grey dot means the connector is offline. A red dot means the computer is connected but that agent is unavailable. You can still read previous chats in **Agents**. Dictation and retries put editable text in the composer. Press the send arrow to submit it. One failed turn does not stop other profiles. A profile that fails startup checks stays unavailable until you fix it and restart the connector. See [troubleshooting](docs/troubleshooting.md).
 
 ## Continue a conversation
 
-With Whisper 0.8 and Alpha 8, tap an agent to choose a chat or start a new one. Tap a recent chat to resume that specific conversation. Switch projects without losing your place. Previously opened desktop chats are not imported. If the local session is gone, you can review an excerpt before sending it to a new session. Voice shortcuts can also send directly to a chosen destination without phone preview. Check your profile permissions before enabling them.
+Tap an agent to choose a chat or start a new one. Tap a recent chat to resume that specific conversation. Switch projects without losing your place. Previously opened desktop chats are not imported. If the local session is gone, you can review an excerpt before sending it to a new session. To continue with another agent, open the chat menu, choose the destination and review the excerpt. It goes to a new chat only when you send a message. Voice shortcuts can also send directly to a chosen destination without phone preview. Check your profile permissions before enabling them.
 
-Config v2 defaults to `"session": "persistent"`. Set `"session": "temporary"` to ask independent questions. [Session settings and upgrades](docs/configuration.md#sessions).
+## Inspect your configuration
+
+```bash
+whisper-connector config --help
+whisper-connector config path
+whisper-connector config
+whisper-connector config show --profile website
+whisper-connector config validate
+```
+
+The first command lists options and modes for each agent. The settings view includes defaults and local paths. It never reads the pairing file. Validation checks the configuration without running an agent. Use `doctor` to check enabled executables. [Full configuration reference](docs/configuration.md)
+
+## Update
+
+Finish pending requests and stop the listener with **Ctrl+C**. On your first upgrade from Alpha 8 or earlier, run `git pull --ff-only` in the original clone. For later updates use the built-in commands below.
+
+```bash
+whisper-connector --version
+whisper-connector update --check
+```
+
+The check fetches the official main branch and compares commits, even when both package versions match. Review incoming changes before installing.
+
+```bash
+whisper-connector update
+whisper-connector --version
+```
+
+### Upgrade an existing configuration
+
+Repeat on each paired computer. Keep its local configuration and pairing files in place. The optional preview checks existing IDs locally without writing files or contacting Whisper.
+
+```bash
+whisper-connector config migrate --dry-run
+```
+
+If any previous profiles are unmatched, check their original names, paths and settings before starting. The first sync cancels pending requests made under the old policy. Once this computer has synced with Alpha 9, older clients cannot sync the same pairing.
+
+```bash
+whisper-connector start
+```
+
+Startup migrates older configurations to v3 automatically and prints the backup path. To migrate separately, run `whisper-connector config migrate`. The console shows the installed version and reports changes since the last successful listener startup. [Migration and startup](docs/configuration.md#migration-and-startup)
+
+An installation linked with `npm install --global .` uses the original checkout. Run these commands from any folder. The updater only fast-forwards a clean main branch. It leaves local edits, settings and pairing files alone. Updates run only on request.
+
+If your installation is a separate copy or you switched Node versions, reinstall from the updated clone with `npm install --global .`. This alpha is distributed through GitHub. There is no npm registry release.
+
 
 ## Agent profiles
 
@@ -232,7 +287,7 @@ whisper-connector doctor --profile prototype
 
 ### OpenCode
 
-**Run OpenCode non-interactively.** The connector sends the question on stdin to `opencode run --format json` and returns the text of the final step. Set `bin` to an absolute path if discovery misses your installation. The server must accept the `opencode` route kind (Whisper 0.6.6 and newer; older servers rejected these profiles with HTTP 403 at sync); upgrade it before enabling this profile.
+**Run OpenCode non-interactively.** The connector sends the question on stdin to `opencode run --format json` and returns the text of the final step. Set `bin` to an absolute path if discovery misses your installation.
 
 ```json
 {
@@ -241,8 +296,7 @@ whisper-connector doctor --profile prototype
     "enabled": true,
     "bin": "opencode",
     "cwd": "~/Projects/Sandbox",
-    "mode": "native",
-    "session": "temporary"
+    "mode": "native"
   }
 }
 ```
@@ -269,15 +323,14 @@ The connector uses one outbound HTTPS long poll per computer and opens no listen
 <details>
 <summary><strong>Manage profiles, disconnect or upgrade from Alpha 2</strong></summary>
 
-Stop the listener before editing the config. Restart to sync, or publish the new list without starting the listener.
+Stop the listener before editing the config. Use `edit NAME --enabled false` to disable a profile while preserving local bindings. Use `remove NAME` to delete it. Restart to sync, or publish the new list without starting the listener.
 
 ```bash
 whisper-connector status
 whisper-connector sync
-whisper-connector logout
 ```
 
-Logout revokes the whole computer. Changing a profile's project, binary, permissions or model creates a new destination. A request never switches to another agent automatically.
+Run `whisper-connector logout` only to revoke the whole computer. Renames preserve chat links. Changes to execution settings cancel pending requests at sync. Changing project folders requires explicit context recovery. A request never switches to another agent automatically.
 
 Alpha 2 profiles still support `start <profile>` and `status <profile>`. Device login creates a separate pairing. Revoke old tokens separately.
 
@@ -287,7 +340,7 @@ Alpha 2 profiles still support `start <profile>` and `status <profile>`. Device 
 
 ```bash
 npm test
-npm run demo
+node bin/whisper-connector.mjs --version
 npm pack --dry-run
 ```
 

@@ -4,6 +4,6 @@ The executable is `opencode`. Set bin to its absolute path if needed. Native mod
 
 Doctor runs `opencode run --help` and checks the format, session, model and continue flags. The adapter sends the question on stdin to `opencode run --format json` and returns the text events of the last step; any error event fails the turn. Session IDs look like `ses_…`.
 
-Persistent profiles continue the exact session via `--session <id>`. Note that OpenCode creates the session if it does not exist, so a deleted session silently starts fresh instead of failing as a lost thread — prefer `temporary` until that matters.
+Whisper chats continue the exact session via `--session <id>`. Note that OpenCode creates the session if it does not exist, so a deleted session silently starts fresh instead of failing as a lost thread. Check that context survived before relying on an earlier answer.
 
 The server must accept the `opencode` route kind in its connector sync validation; older servers reject the profile with HTTP 403.

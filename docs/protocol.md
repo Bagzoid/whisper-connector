@@ -10,6 +10,10 @@ Use HTTPS and POST JSON. Responses include `ok: true` on success. Never redirect
 6. `/api/v1/connectors/result` accepts connectionId, turnId and either status answered with text or status failed with errorCode. Reject revoked, cancelled and duplicate results. The limits below also apply to v1.
 7. `/api/v1/connectors/revoke` invalidates the device and all its routes. The authenticated owner can also revoke via `/app/agents/revoke`.
 
+## Stable profiles in Alpha 9
+
+Use `POST /api/v1/connectors/sync-v3` on Whisper 0.9+ with chatVersion 1, profiles, a new generation UUID and inventory entries {ref, name, revision}. The UUID in the third component of ref identifies a profile on this computer. The second component is opaque and can retain an old name. Never infer identity from display text. A revision is a local random UUID rotated when execution settings change. Sync invalidates pending work for changed or absent routes. Poll must include the current generation, including after a long wait. Earlier clients can still sync until this device switches protocols. Stop the listener before syncing. Disabled profiles stay local.
+
 ## Multiple chats in Alpha 8
 
 Send chatVersion 1 in sync and poll. The updated server rejects a downgrade on the same connection. For chat jobs the server supplies a Whisper chatId (UUID) and chatMode. Native IDs stay on the computer.
