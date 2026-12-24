@@ -40,10 +40,10 @@ export function binary(value, path = process.env.PATH || '') {
   return null;
 }
 export function initial() {
-  const entries = Object.entries(agents).map(([kind, bin]) => [kind, {
-    id:randomUUID(), kind, enabled:false, confirm:false, bin, cwd:process.cwd(), model:'default', mode:modes[kind][0],
-  }]);
-  return {version:3, server:'https://whisper.bagzoid.com', device:hostname().split('.')[0] || 'Computer', agents:Object.fromEntries(entries)};
+  const entries = Object.entries(agents).map(([kind, bin]) => ({
+    id:randomUUID(), name:kind, kind, enabled:false, confirm:false, bin, cwd:process.cwd(), model:'default', mode:modes[kind][0],
+  }));
+  return {version:3, server:'https://whisper.bagzoid.com', device:hostname().split('.')[0] || 'Computer', agents:entries};
 }
 export function init(data=initial()) {
   mkdirSync(dir, {recursive:true,mode:0o700});
@@ -56,13 +56,16 @@ const only = (obj, keys) => record(obj) && Object.keys(obj).every(k => keys.incl
 export const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 export const validName=s=>typeof s==='string' && s===s.trim() && s.length>0 && s.length<=64 && !/[\/\\\p{C}\p{Zl}\p{Zp}]/u.test(s);
 export function validate(data) {
+  const array=data?.version===3 && Array.isArray(data.agents);
   if (!only(data,['version','server','device','agents']) || ![1,2,3].includes(data.version) ||
       typeof data.device !== 'string' || !data.device.trim() || data.device.length > 80 ||
-      /[\\/\p{C}]/u.test(data.device) || !record(data.agents) || Object.keys(data.agents).length > 32 ||
+      /[\\/\p{C}]/u.test(data.device) || (array ? data.agents.length>32 : !record(data.agents)||Object.keys(data.agents).length>32) ||
       typeof data.server !== 'string' || origin(data.server) !== data.server) throw Error('Invalid config');
   const profiles = [];
-  for (const [name, a] of Object.entries(data.agents)) {
-    if (!(data.version===3 ? validName(name) : /^[\w-]{1,48}$/.test(name)) || !only(a,['id','kind','enabled','bin','cwd','model','mode','confirm','session'])) throw Error('Invalid profile');
+  for (const [key, a] of Object.entries(data.agents)) {
+    const name=array?a?.name:key;
+    if (array && (!a?.kind || profiles.some(p=>p.name===name))) throw Error('Invalid profile: missing kind or duplicate name');
+    if (!(data.version===3 ? validName(name) : /^[\w-]{1,48}$/.test(name)) || !only(a,[...(array?['name']:[]),'id','kind','enabled','bin','cwd','model','mode','confirm','session'])) throw Error('Invalid profile');
     const {kind = name, enabled, confirm = data.version === 1, model = 'default', cwd = '~'} = a;
     if (typeof kind !== 'string' || !Object.hasOwn(agents,kind) || typeof enabled !== 'boolean' || typeof confirm !== 'boolean') throw Error('Invalid agent');
     const {mode=modes[kind][0],bin=agents[kind]} = a;

@@ -37,11 +37,12 @@ export const configHelp = title+`
   version   3 (configuration format)
   server    HTTPS origin without path or trailing slash (https://whisper.bagzoid.com)
   device    Computer label, 1–80 characters
-  agents    Up to 32 named profiles. Unique display names, 1–64 characters, no path separators
+  agents    Ordered array of up to 32 profiles
 
-agents.<name>
+agents[]
+  name      Unique display name, 1–64 characters, no path separators
   id        Generated UUID. Keep it on rename. Omit for new profiles.
-  kind      Agent type, defaults to the profile name
+  kind      Agent type (required)
   enabled   true or false (required, init sets false)
   bin       Executable name, absolute path or ~/ path, no arguments
   cwd       Absolute project directory or ~/ path (init uses current folder, omitted uses ~)

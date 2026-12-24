@@ -32,13 +32,13 @@ test('help, version, settings and declared defaults agree without pairing', t=>{
   assert.doesNotMatch(banner,/temporary|demo|Legacy|Config v1/);
   assert.match(cli('config','--help').stdout,/read-only, sandbox, full-access/);
   assert.equal(cli('demo').status,1);
-  assert.equal(result('config','schema').properties.agents.maxProperties,32);
+  assert.equal(result('config','schema').properties.agents.oneOf[0].maxItems,32);
   const {configPath}=result('init');
   assert.equal(result('config','path').configPath,configPath);
   const data=JSON.parse(readFileSync(configPath));
   assert.equal(result('config','validate').valid,true);
   assert.deepEqual(result('config').settings,data);
-  assert.deepEqual(Object.keys(result('config','show','--profile','claude').settings.agents),['claude']);
+  assert.deepEqual(result('config','show','--profile','claude').settings.agents.map(p=>p.name),['claude']);
   assert.equal(cli('config','--profile','unknown').status,1);
   assert.equal(cli('config','--anything').status,1);
   assert.equal(cli('start','--bad-option').status,1);
@@ -49,6 +49,7 @@ test('help, version, settings and declared defaults agree without pairing', t=>{
   }
   assert.deepEqual(destinations(validate(data).profiles,routes),routes);
   data.version=1;
+  data.agents=Object.fromEntries(data.agents.map(({name,...row})=>[name,row]));
   delete data.agents.claude.confirm;
   delete data.agents.claude.session;
   writeFileSync(configPath,JSON.stringify(data));

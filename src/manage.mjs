@@ -28,9 +28,8 @@ export async function manage(command,args,interactive,prepareConfig){
   const kinds=Object.keys(agents);
   async function profile(kind,name,current,flags){
     requireValue(Object.hasOwn(agents,kind),'Choose an agent type from discover.');
-    const next={id:randomUUID(),kind,enabled:true,cwd:process.cwd(),mode:modes[kind][0],
+    const next={id:current.id??randomUUID(),name,kind,enabled:true,cwd:current.id?'~':process.cwd(),mode:modes[kind][0],
       model:'default',bin:agents[kind],confirm:false,...current,...flags};
-    delete next.name;
     const label=flags.name??await ask('Agent name',name);
     requireValue(validName(label),'Use a name of 1–64 characters without path separators.');
     for(const [key,text] of [['bin','Executable'],['cwd','Project directory'],['model','Model'],
@@ -41,7 +40,8 @@ export async function manage(command,args,interactive,prepareConfig){
         next[key]=String(next[key])==='true';
       }
     }
-    return [label,next];
+    next.name=label;
+    return next;
   }
   try{
     if(command==='init'){
@@ -51,11 +51,11 @@ export async function manage(command,args,interactive,prepareConfig){
         data.device=await ask('Computer name',data.device);
         for(const kind of kinds)console.error(kind+' · '+(binary(agents[kind])||'not found'));
         const selected=await ask('Agent types to configure, comma separated','none');
-        data.agents={};
+        data.agents=[];
         if(selected!=='none')for(const kind of selected.split(',').map(s=>s.trim())){
-          const [name,row]=await profile(kind,kind,{},{});
-          requireValue(!Object.hasOwn(data.agents,name),'Agent name already exists.');
-          Object.defineProperty(data.agents,name,{value:row,enumerable:true});
+          const row=await profile(kind,kind,{},{});
+          requireValue(!data.agents.some(p=>p.name===row.name),'Agent name already exists.');
+          data.agents.push(row);
         }
       }
       init(data);
@@ -63,8 +63,7 @@ export async function manage(command,args,interactive,prepareConfig){
     }
     const add=command==='add';
     const data=prepareConfig(),original=JSON.stringify(data);
-    const entries=Object.entries(data.agents);
-    const choices=add?kinds:entries.map(([key])=>key);
+    const choices=add?kinds:data.agents.map(p=>p.name);
     let selected=args.shift();
     if(!selected&&rl){
       choices.forEach((v,i)=>console.error((i+1)+'. '+v));
@@ -73,16 +72,15 @@ export async function manage(command,args,interactive,prepareConfig){
     requireValue(choices.includes(selected),'Unknown profile or type. See list or discover.');
     if(command==='remove'){
       requireValue(args.length===1&&args[0]==='--yes'||!args.length&&rl&&(await ask('Remove '+selected+'? Type yes','no'))==='yes','Removal requires --yes or interactive confirmation.');
-      delete data.agents[selected];
+      data.agents.splice(choices.indexOf(selected),1);
     }else{
       const flags=options(args);
       requireValue(rl||add||Object.keys(flags).length);
-      const old=add?{}:data.agents[selected];
-      const [name,row]=await profile(add?selected:old.kind??selected,selected,old,flags);
-      requireValue(!Object.hasOwn(data.agents,name)||!add&&name===selected,'Agent name already exists. Use --name.');
-      if(add)entries.push([name,row]);
-      else entries[choices.indexOf(selected)]=[name,row];
-      data.agents=Object.fromEntries(entries);
+      const index=add?data.agents.length:choices.indexOf(selected);
+      const old=data.agents[index]??{};
+      const row=await profile(add?selected:old.kind,selected,old,flags);
+      requireValue(!data.agents.some((p,i)=>i!==index&&p.name===row.name),'Agent name already exists. Use --name.');
+      data.agents[index]=row;
     }
     replaceConfig(data,original);
     return {configPath,next:'Restart the connector or run sync with the listener stopped.'};

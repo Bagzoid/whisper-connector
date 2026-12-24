@@ -1,6 +1,6 @@
 {
   "name": "@bagzoid/whisper-connector",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "private": true,
   "description": "A local bridge for Whisper, Codex, Claude Code, Muse Code, Antigravity and OpenCode CLI",
   "license": "MIT",

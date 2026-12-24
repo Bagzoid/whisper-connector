@@ -2,12 +2,53 @@
   "version": 3,
   "server": "https://whisper.bagzoid.com",
   "device": "Laptop",
-  "agents": {
-    "website": {"kind":"codex","enabled":false,"bin":"codex","cwd":"~/Projects/Website","model":"default","mode":"read-only"},
-    "review": {"kind":"codex","enabled":false,"cwd":"~/Projects/Review","mode":"sandbox","confirm":true},
-    "claude": {"enabled":false,"mode":"no-tools","cwd":"~/Projects/Website"},
-    "muse": {"enabled":false,"mode":"native","cwd":"~/Projects/Website"},
-    "antigravity": {"enabled":false,"bin":"agy","mode":"native","cwd":"~/Projects/Website"},
-    "opencode": {"enabled":false,"bin":"opencode","mode":"native","cwd":"~/Projects/Website"}
-  }
+  "agents": [
+    {
+      "name": "website",
+      "kind": "codex",
+      "enabled": false,
+      "bin": "codex",
+      "cwd": "~/Projects/Website",
+      "model": "default",
+      "mode": "read-only"
+    },
+    {
+      "name": "review",
+      "kind": "codex",
+      "enabled": false,
+      "cwd": "~/Projects/Review",
+      "mode": "sandbox",
+      "confirm": true
+    },
+    {
+      "name": "claude",
+      "kind": "claude",
+      "enabled": false,
+      "mode": "no-tools",
+      "cwd": "~/Projects/Website"
+    },
+    {
+      "name": "muse",
+      "kind": "muse",
+      "enabled": false,
+      "mode": "native",
+      "cwd": "~/Projects/Website"
+    },
+    {
+      "name": "antigravity",
+      "kind": "antigravity",
+      "enabled": false,
+      "bin": "agy",
+      "mode": "native",
+      "cwd": "~/Projects/Website"
+    },
+    {
+      "name": "opencode",
+      "kind": "opencode",
+      "enabled": false,
+      "bin": "opencode",
+      "mode": "native",
+      "cwd": "~/Projects/Website"
+    }
+  ]
 }

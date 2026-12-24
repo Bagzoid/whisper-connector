@@ -1,30 +1,185 @@
 {
-  "$schema":"https://json-schema.org/draft/2020-12/schema",
-  "title":"Whisper Connector device",
-  "type":"object",
-  "additionalProperties":false,
-  "required":["version","server","device","agents"],
-  "properties":{
-    "version":{"enum":[1,2,3]},
-    "server":{"type":"string","pattern":"^https://[^/@?#\\s]+$"},
-    "device":{"type":"string","minLength":1,"maxLength":80,"pattern":"^[^/\\\\]+$"},
-    "agents":{
-      "type":"object","maxProperties":32,
-      "propertyNames":{"minLength":1,"maxLength":64,"pattern":"^[^/\\\\\\p{C}]+$"},
-      "additionalProperties":{
-        "type":"object","additionalProperties":false,"required":["enabled"],
-        "properties":{
-          "id":{"type":"string","format":"uuid","description":"Generated automatically. Keep when renaming."},
-          "session":{"deprecated":true,"enum":["persistent","temporary"],"description":"Compatibility only. Omit for independent, resumable chats in Whisper."},
-          "confirm":{"type":"boolean","description":"Require terminal review. Defaults to false in v2 and v3, true in v1."},
-          "enabled":{"type":"boolean","default":false},
-          "kind":{"enum":["codex","claude","muse","antigravity","opencode"]},
-          "mode":{"enum":["read-only","sandbox","full-access","no-tools","native"]},
-          "bin":{"type":"string","minLength":1},
-          "cwd":{"type":"string","minLength":1},
-          "model":{"type":"string","pattern":"^[a-zA-Z0-9][A-Za-z0-9_.:/-]{0,127}$","default":"default"}
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Whisper Connector device",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "server",
+    "device",
+    "agents"
+  ],
+  "properties": {
+    "version": {
+      "enum": [
+        1,
+        2,
+        3
+      ]
+    },
+    "server": {
+      "type": "string",
+      "pattern": "^https://[^/@?#\\s]+$"
+    },
+    "device": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^/\\\\]+$"
+    },
+    "agents": {
+      "description": "Use an array for new v3 profiles. Older keyed objects are accepted for migration.",
+      "oneOf": [
+        {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/agent"
+          }
+        },
+        {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^/\\\\\\p{C}]+$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/legacyAgent"
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "enabled"
+      ],
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^/\\\\\\p{C}]+$"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Generated automatically. Keep when renaming."
+        },
+        "session": {
+          "deprecated": true,
+          "enum": [
+            "persistent",
+            "temporary"
+          ],
+          "description": "Compatibility only. Omit for independent, resumable chats in Whisper."
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "Require terminal review. Defaults to false in v2 and v3, true in v1."
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "kind": {
+          "enum": [
+            "codex",
+            "claude",
+            "muse",
+            "antigravity",
+            "opencode"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "read-only",
+            "sandbox",
+            "full-access",
+            "no-tools",
+            "native"
+          ]
+        },
+        "bin": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][A-Za-z0-9_.:/-]{0,127}$",
+          "default": "default"
+        }
+      }
+    },
+    "legacyAgent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/agent/properties/id"
+        },
+        "session": {
+          "$ref": "#/$defs/agent/properties/session"
+        },
+        "confirm": {
+          "$ref": "#/$defs/agent/properties/confirm"
+        },
+        "enabled": {
+          "$ref": "#/$defs/agent/properties/enabled"
+        },
+        "kind": {
+          "$ref": "#/$defs/agent/properties/kind"
+        },
+        "mode": {
+          "$ref": "#/$defs/agent/properties/mode"
+        },
+        "bin": {
+          "$ref": "#/$defs/agent/properties/bin"
+        },
+        "cwd": {
+          "$ref": "#/$defs/agent/properties/cwd"
+        },
+        "model": {
+          "$ref": "#/$defs/agent/properties/model"
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "version": {
+            "enum": [
+              1,
+              2
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "agents": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9_-]{1,48}$"
+            }
+          }
+        }
+      }
+    }
+  ]
 }

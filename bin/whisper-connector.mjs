@@ -20,7 +20,7 @@ function prepareConfig({explicit=false,dryRun=false}={}){
   if(report.needed||explicit){
     migration=report;
     if(!json){
-      const label=report.from===report.to?'Config v'+report.to:'Config v'+report.from+' → v'+report.to;
+      const label=report.from===report.to?'Config v'+report.to+(report.fromFormat==='object'?' · object → array':''):'Config v'+report.from+' → v'+report.to;
       const result=!report.needed?'already current':dryRun?'preview':'migration complete';
       console.log(label+' · '+result+' · IDs kept: '+report.kept.length+' · new: '+report.added.length);
       if(report.added.length)console.log('New IDs for:',report.added.join(', '));
@@ -76,9 +76,10 @@ function configuration() {
   if (config.profiles.some(p=>p.session==='temporary')) warnings.push('Temporary profiles cannot resume chats. Removing this setting changes the destination.');
   if (!json && sub==='show') for (const warning of warnings) console.error(warning);
   if (sub==='validate') return show({valid:true,...(warnings.length?{warnings}:{})});
-  const agents = Object.fromEntries(config.profiles.filter(p=>!filtered || p.name===options[1]).map(({name,session,...settings})=>
-    [name,session==='temporary'||(data.version===1&&settings.kind!=='codex')?{...settings,session}:settings]));
-  if (filtered && !Object.keys(agents).length) throw Error('Unknown profile');
+  const entries = config.profiles.filter(p=>!filtered || p.name===options[1]).map(({name,session,...settings})=>
+    [name,session==='temporary'||(data.version===1&&settings.kind!=='codex')?{...settings,session}:settings]);
+  const agents=data.version===3?entries.map(([name,p])=>({name,...p})):Object.fromEntries(entries);
+  if (filtered && !entries.length) throw Error('Unknown profile');
   const settings = {version:data.version,server:config.server,device:config.device,agents};
   if (json) show({configPath,settings,warnings});
   else console.log(configPath+'\n'+JSON.stringify(settings,null,2));

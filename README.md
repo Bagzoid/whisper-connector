@@ -43,7 +43,7 @@ One computer can host several projects and agents with a single pairing. Each pr
 ## Quick start
 
 > [!IMPORTANT]
-> Alpha 9 requires Whisper **0.9.0 or later** with device pairing enabled. Upgrade the server first. Already paired? Skip setup and follow [Update](#update) on each computer.
+> Alpha 10 requires Whisper **0.9.0 or later** with device pairing enabled. Upgrade the server first. Already paired? Skip setup and follow [Update](#update) on each computer.
 
 ### 1. Install the connector
 
@@ -94,20 +94,22 @@ You can also edit `~/.config/whisper-connector/config.json`. This example is for
   "version": 3,
   "server": "https://whisper.bagzoid.com",
   "device": "Laptop",
-  "agents": {
-    "website": {
+  "agents": [
+    {
+      "name": "website",
       "kind": "codex",
       "enabled": true,
       "cwd": "~/Projects/Website",
       "mode": "read-only"
     },
-    "writing": {
+    {
+      "name": "writing",
       "kind": "claude",
       "enabled": true,
       "cwd": "~/Projects/Writing",
       "mode": "no-tools"
     }
-  }
+  ]
 }
 ```
 
@@ -180,7 +182,7 @@ If any previous profiles are unmatched, check their original names, paths and se
 whisper-connector start
 ```
 
-Startup migrates older configurations to v3 automatically and prints the backup path. To migrate separately, run `whisper-connector config migrate`. The console shows the installed version and reports changes since the last successful listener startup. [Migration and startup](docs/configuration.md#migration-and-startup)
+Alpha 10 converts v1, v2 and Alpha 9’s keyed v3 profiles to an ordered v3 array. Each former key becomes the profile’s `name`. Existing IDs are preserved. Startup prints the backup path after migration. Keep the backup if you plan to return to Alpha 9, which cannot read arrays. The server protocol and pairing stay the same. To migrate separately, run `whisper-connector config migrate`. The console shows the installed version and reports changes since the last successful listener startup. [Migration and startup](docs/configuration.md#migration-and-startup)
 
 An installation linked with `npm install --global .` uses the original checkout. Run these commands from any folder. The updater only fast-forwards a clean main branch. It leaves local edits, settings and pairing files alone. Updates run only on request.
 
@@ -197,7 +199,7 @@ If your installation is a separate copy or you switched Node versions, reinstall
 | [Antigravity](#antigravity) | `agy` | Resumable · experimental | Local CLI policy |
 | [OpenCode](#opencode) | `opencode` | Resumable · experimental | Local CLI policy |
 
-Each example below is an entry for the `agents` object. Change the project path before testing. Leave `model` at `default` to use your CLI's choice, or supply a model ID available to your account.
+Each example below is one profile in the `agents` array. Change the project path before testing. Leave `model` at `default` to use your CLI's choice, or supply a model ID available to your account.
 
 ### <img src="docs/assets/agents/codex-color.png" width="26" height="26" alt="" align="absmiddle" hspace="4">Codex
 
@@ -205,13 +207,12 @@ Each example below is an entry for the `agents` object. Change the project path 
 
 ```json
 {
-  "website": {
-    "kind": "codex",
-    "enabled": true,
-    "cwd": "~/Projects/Website",
-    "mode": "read-only",
-    "model": "default"
-  }
+  "name": "website",
+  "kind": "codex",
+  "enabled": true,
+  "cwd": "~/Projects/Website",
+  "mode": "read-only",
+  "model": "default"
 }
 ```
 
@@ -227,12 +228,11 @@ whisper-connector doctor --profile website
 
 ```json
 {
-  "writing": {
-    "kind": "claude",
-    "enabled": true,
-    "cwd": "~/Projects/Writing",
-    "mode": "no-tools"
-  }
+  "name": "writing",
+  "kind": "claude",
+  "enabled": true,
+  "cwd": "~/Projects/Writing",
+  "mode": "no-tools"
 }
 ```
 
@@ -248,12 +248,11 @@ whisper-connector doctor --profile writing
 
 ```json
 {
-  "research": {
-    "kind": "muse",
-    "enabled": true,
-    "cwd": "~/Projects/Research",
-    "mode": "native"
-  }
+  "name": "research",
+  "kind": "muse",
+  "enabled": true,
+  "cwd": "~/Projects/Research",
+  "mode": "native"
 }
 ```
 
@@ -269,13 +268,12 @@ whisper-connector doctor --profile research
 
 ```json
 {
-  "prototype": {
-    "kind": "antigravity",
-    "enabled": true,
-    "bin": "agy",
-    "cwd": "~/Projects/Prototype",
-    "mode": "native"
-  }
+  "name": "prototype",
+  "kind": "antigravity",
+  "enabled": true,
+  "bin": "agy",
+  "cwd": "~/Projects/Prototype",
+  "mode": "native"
 }
 ```
 
@@ -291,13 +289,12 @@ whisper-connector doctor --profile prototype
 
 ```json
 {
-  "sandbox": {
-    "kind": "opencode",
-    "enabled": true,
-    "bin": "opencode",
-    "cwd": "~/Projects/Sandbox",
-    "mode": "native"
-  }
+  "name": "sandbox",
+  "kind": "opencode",
+  "enabled": true,
+  "bin": "opencode",
+  "cwd": "~/Projects/Sandbox",
+  "mode": "native"
 }
 ```
 

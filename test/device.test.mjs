@@ -75,7 +75,7 @@ test('README profile examples are valid and each profile command names its own e
   assert.equal(validate(blocks[0]).profiles.length,2);
   assert.equal(blocks.length,6);
   for (const agents of blocks.slice(1)) {
-    const [p] = validate({...sample,agents}).profiles;
+    const [p] = validate({...sample,agents:[agents]}).profiles;
     assert.ok(md.includes('whisper-connector doctor --profile '+p.name));
   }
 });

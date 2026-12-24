@@ -24,7 +24,7 @@ test('rename and policy revisions retain bindings, new project cannot resume',()
   assert.equal(destinations([{...p,cwd:'/another'}],[a])[0].chats,undefined);
   assert.throws(()=>destinations([{...p,kind:'claude'}],[a]));
   const dup=initial();
-  dup.agents.claude.id=dup.agents.codex.id;
+  dup.agents[1].id=dup.agents[0].id;
   assert.throws(()=>validate(dup),/duplicate/);
 });
 
@@ -50,11 +50,14 @@ test('migrate a paired v2 profile once, rename, disable, enable, remove and re-a
   assert.deepEqual(preview.kept,['review']);
   assert.equal(preview.applied,false);
   assert.equal(preview.unmatched,0);
+  assert.equal(preview.fromFormat,'object');
+  assert.equal(preview.toFormat,'array');
   assert.deepEqual(readdirSync(dirname(configPath)),before);
   assert.equal(readFileSync(configPath,'utf8'),JSON.stringify(data));
   assert.equal(cli('edit','review','--name','Мой агент').migration.applied,true);
   assert.equal(cli('config','migrate').migration.needed,false);
-  assert.equal(cli('config').settings.agents['Мой агент'].id,id);
+  assert.equal(JSON.parse(readFileSync(configPath)).agents[0].name,'Мой агент');
+  assert.equal(cli('config').settings.agents[0].id,id);
   const sync=()=>JSON.parse(run('--input-type=module','-e',`
     import {loadConfig} from './src/config.mjs';
     import {sync} from './src/device.mjs';
@@ -68,7 +71,7 @@ test('migrate a paired v2 profile once, rename, disable, enable, remove and re-a
   assert.deepEqual(sync(),['local']);
   cli('remove','Мой агент','--yes');
   cli('add','claude','--name','Мой агент','--cwd',home);
-  assert.notEqual(cli('config').settings.agents['Мой агент'].id,id);
+  assert.notEqual(cli('config').settings.agents[0].id,id);
   assert.equal(cli('list')[0].name,'Мой агент');
   const backups=readdirSync(dirname(configPath)).filter(s=>s.endsWith('.bak'));
   assert.equal(backups.length,1);
@@ -122,4 +125,66 @@ test('startup reports migration and compares versions only after successful sync
   assert.equal(explicit.applied,true);
   assert.equal(explicit.unmatched,1);
   assert.equal(JSON.parse(readFileSync(configPath)).version,3);
+});
+
+test('Alpha 9 keyed v3 migrates once without changing device routes or chat bindings',t=>{
+  const home=mkdtempSync(join(tmpdir(),'whisper-array-'));
+  t.after(()=>rmSync(home,{recursive:true,force:true}));
+  const env={...process.env,HOME:home,USERPROFILE:home};
+  const run=(...args)=>execFileSync(process.execPath,args,{env,encoding:'utf8'});
+  const cli=(...args)=>JSON.parse(run('bin/whisper-connector.mjs',...args,'--json'));
+  const {configPath}=cli('init');
+  const data={...initial(),agents:{
+    'Проект A':{id:randomUUID(),kind:'codex',enabled:true,mode:'sandbox',bin:join(home,'missing'),cwd:'~/A'},
+    claude:{id:randomUUID(),enabled:false,confirm:true}
+  }};
+  writeFileSync(configPath,JSON.stringify(data));
+  const before=cli('config','migrate','--dry-run').migration;
+  assert.equal(before.from,3);
+  assert.equal(before.needed,true);
+  assert.deepEqual(before.kept,['Проект A','claude']);
+  assert.deepEqual(before.added,[]);
+  assert.deepEqual(JSON.parse(readFileSync(configPath)),data);
+  run('--input-type=module','-e',`
+    import assert from 'node:assert/strict';
+    import {loadConfig,savePrivate} from './src/config.mjs';
+    import {sync,destinations} from './src/device.mjs';
+    import {migrateConfig} from './src/identity.mjs';
+    const old=loadConfig();
+    const [route]=destinations([old.profiles[0]],[]);
+    route.chats={chat:'native'};
+    savePrivate({server:old.server,token:'test',connectionId:'test',profiles:[route]});
+    const requests=[];
+    const send=async(_,endpoint,{profiles,inventory})=>requests.push({endpoint,profiles,inventory});
+    await sync(old,send);
+    assert.ok(migrateConfig().report.applied);
+    const current=loadConfig();
+    assert.deepEqual(current,old);
+    const {state}=await sync(current,send);
+    assert.deepEqual(state.profiles,[route]);
+    assert.equal(requests[0].endpoint,'sync-v3');
+    assert.deepEqual(requests[1],requests[0]);
+  `);
+  const rows=JSON.parse(readFileSync(configPath)).agents;
+  assert.equal(rows[0].cwd,'~/A');
+  assert.equal(rows[1].kind,'claude');
+  assert.equal(cli('config','migrate').migration.needed,false);
+  cli('edit','Проект A','--name','Новое имя');
+  cli('edit','claude','--name','Second');
+  const changed=cli('config').settings.agents;
+  assert.deepEqual(changed.map(p=>p.name),['Новое имя','Second']);
+  assert.deepEqual(changed.map(p=>p.id),rows.map(p=>p.id));
+  assert.equal(changed[1].cwd,home);
+  assert.equal(readdirSync(dirname(configPath)).filter(s=>s.endsWith('.bak')).length,1);
+});
+
+test('array profiles require unique names and explicit kinds, IDs may be generated',()=>{
+  const data=initial();
+  const a={name:'Мой агент',kind:'codex',enabled:false};
+  const check=agents=>validate({...data,agents});
+  assert.equal(check([a]).profiles[0].name,a.name);
+  for(const rows of [[a,{...a,kind:'claude'}],[{...a,name:''}],[{name:'codex',enabled:true}],[null],[{kind:'muse',enabled:true}]]){
+    assert.throws(()=>check(rows));
+  }
+  assert.throws(()=>validate({...data,version:2}));
 });

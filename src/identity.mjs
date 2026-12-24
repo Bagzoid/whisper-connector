@@ -26,7 +26,10 @@ export function replaceConfig(data,original,backup=false) {
 export function migrateConfig({dryRun=false}={}) {
   const {data,config}=readConfig();
   const report={from:data.version,to:3,dryRun,needed:false,applied:false,kept:[],added:[],unmatched:0};
-  if(data.version===3 && config.profiles.every(p=>p.id)){
+  const array=Array.isArray(data.agents);
+  report.fromFormat=array?'array':'object';
+  report.toFormat='array';
+  if(array && config.profiles.every(p=>p.id)){
     report.kept=config.profiles.map(p=>p.name);
     return {data,report};
   }
@@ -38,17 +41,16 @@ export function migrateConfig({dryRun=false}={}) {
     if(state.server!==config.server)throw Error('Wrong server');
     saved=state.profiles;
   }
-  for(const p of config.profiles){
-    const row=data.agents[p.name];
-    const old=oldRoute(p,saved)?.ref.split('.')[2];
-    if(!row.id && old && uuid.test(old))row.id=old;
-    (row.id?report.kept:report.added).push(p.name);
-    row.id ??= randomUUID();
-    row.kind=p.kind;
-    row.confirm=p.confirm;
+  data.agents=config.profiles.map((p,index)=>{
+    const source=array?data.agents[index]:data.agents[p.name];
+    const old=saved.length?oldRoute(p,saved)?.ref.split('.')[2]:undefined;
+    const id=p.id || (old && uuid.test(old) ? old : undefined);
+    (id?report.kept:report.added).push(p.name);
+    const row={id:id??randomUUID(),name:p.name,kind:p.kind,...source,confirm:p.confirm};
     if(p.session==='temporary')row.session='temporary';
     else delete row.session;
-  }
+    return row;
+  });
   data.version=3;
   const ids=new Set(validate(data).profiles.map(p=>p.id));
   report.unmatched=saved.filter(r=>!ids.has(r.ref.split('.')[2])).length;

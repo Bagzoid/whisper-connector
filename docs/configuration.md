@@ -4,7 +4,7 @@ Run `whisper-connector init` from the project folder. Use the [example](../confi
 
 - `server` is a canonical HTTPS origin without a trailing slash. The default is https://whisper.bagzoid.com. The server must support the [device protocol](protocol.md).
 - `device` sets the display label at login. To rename, log out and pair again.
-- `agents` holds up to 32 profiles. Version 3 uses unique display names of up to 64 characters, including spaces and Unicode. Path separators and control characters are rejected. Keep each generated `id` when editing the JSON key. Add a different agent with `add KIND` or omit its ID in the file. The name defaults to the agent kind when `kind` is omitted, so custom names need `kind`. Set `enabled` explicitly.
+- `agents` is an ordered array of up to 32 profiles. Each entry requires `name`, `kind` and `enabled`. Names must be unique, 1–64 characters long, with no path separators or control characters. Keep the generated `id` when editing the name. For a new profile, use `add KIND` or omit its ID in the file.
 - `bin` is an executable name, absolute path or ~/ path, without arguments. Lookup checks PATH, ~/.local/bin, /opt/homebrew/bin and /usr/local/bin. Use an absolute path for another installation. `cwd` is the project folder. Init uses your current directory. Omission uses your home directory, so set it explicitly for project work.
 - `model` defaults to `default`, leaving the choice to the CLI. For a specific model use its provider ID. Compatibility checks cannot confirm account access.
 - `mode` is local. Unsupported combinations fail validation. No job can change it.
@@ -38,6 +38,8 @@ Leave the session field out of new profiles. Existing v2 profiles with `"session
 Use `config --help` for field names and accepted modes. `config show --profile NAME` includes resolved defaults. `config schema` prints the bundled JSON Schema. `config validate` checks the whole file, including mode compatibility. These commands do not execute agents or access pairing credentials. Settings may contain private local paths.
 
 ## Migration and startup
+
+Alpha 10 accepts older objects, including Alpha 9 config v3. Migration copies the keys to `name` and preserves IDs and settings. The file stays at version 3. Alpha 9 cannot read the resulting array. The wire protocol is unchanged.
 
 Run `whisper-connector config migrate --dry-run` to preview a migration without writing files, launching agents or contacting the server. It checks local bindings for older configs. Check unmatched profiles before proceeding. Use `config migrate` to apply now or let `start` migrate automatically. A completed migration prints the backup path. Add `--json` to either migration command for a structured report.
 
