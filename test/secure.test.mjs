@@ -38,3 +38,15 @@ test('local sender policy, signed job binding, replay and private reply',async()
   await assert.rejects(run(await make({seq:2,prev:meta.id})));
   assert.equal(runs,1);
 });
+
+test('secure setup explains where to copy the card and lists enabled agents only',async()=>{
+  const {secureHelp,enabledAgents}=await import('../src/help.mjs');
+  assert.match(secureHelp,/Ctrl\+C/);
+  assert.match(secureHelp,/Devices → Trusted devices → Encrypted chats/);
+  assert.match(secureHelp,/Authorize this installation to send/);
+  assert.match(secureHelp,/Never paste a recovery key/);
+  const rows=enabledAgents([{enabled:true,name:'Backend',kind:'codex',mode:'sandbox'},{enabled:false,name:'Disabled'}]);
+  assert.match(rows,/Backend \(codex, sandbox\)/);
+  assert.doesNotMatch(rows,/Disabled/);
+  assert.match(enabledAgents([]),/No agents enabled/);
+});

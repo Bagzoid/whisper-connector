@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline/promises';
 import { configPath, credentials, discover, loadConfig, readConfig, modes } from '../src/config.mjs';
 import { login, logout, listen, loadDevice, check, sync } from '../src/device.mjs';
 import pkg from '../package.json' with {type:'json'};
-import {title, help, configHelp, updateHelp} from '../src/help.mjs';
+import {title, help, configHelp, updateHelp, secureHelp, stopGuide, cardGuide, restartGuide, enabledAgents} from '../src/help.mjs';
 import {update, UpdateError} from '../src/update.mjs';
 
 import {authorize} from '../src/secure.mjs';
@@ -95,26 +95,43 @@ function configuration() {
 async function main() {
   if (!command || ['help','--help','-h'].includes(command) || rest.includes('--help') || rest.includes('-h')) {
     const topic = command==='help' ? rest[0] : command;
-    const text = topic==='config'?configHelp:topic==='update'?updateHelp:help;
+    const text = topic==='secure'?secureHelp:topic==='config'?configHelp:topic==='update'?updateHelp:help;
     return json ? show({version:pkg.version,help:text,modes}) : console.log(text);
   }
   if(command==='secure') {
     if(json || unattended || rest.length || !process.stdin.isTTY || !process.stdout.isTTY) throw Error('Unexpected options');
     prepareConfig();
-    const config=loadConfig(), state=loadDevice(config.server);
+    const config=loadConfig();
+    if(!existsSync(credentials)) throw new Usage('Pair this computer first with whisper-connector pair. Then run whisper-connector secure.');
+    const state=loadDevice(config.server);
+    const before=JSON.stringify(state);
     const rl=createInterface({input:process.stdin,output:process.stdout,historySize:0});
     try {
-      console.log('Stop all listeners first. This computer will only accept signed encrypted messages. All enabled profiles are in scope.');
-      for(const row of state.secure?.senders||[]) console.log('Trusted installation',row.id);
-      const value=(await rl.question('Paste your own WSC1 public card, or type revoke followed by a listed ID: ')).trim();
+      console.log(stopGuide);
+      console.log('\nThis connection will accept only signed, encrypted messages for all enabled agents.');
+      console.log(enabledAgents(config.profiles));
+      console.log('\n'+cardGuide);
+      const senders=state.secure?.senders||[];
+      if(senders.length) {
+        console.log('\nTo remove access instead, type revoke followed by one of these installation IDs.');
+        for(const row of senders) console.log('  '+row.id);
+      }
+      const value=(await rl.question('\nPaste the WSC1. line here (Enter to cancel) > ')).trim();
+      if(!value)return;
       if(value.startsWith('revoke ')) {
         const id=value.slice(7).trim();
-        if(!state.secure?.senders.some(r=>r.id===id)) throw Error('Unknown profile');
+        if(!senders.some(r=>r.id===id)) throw new Usage('Unknown installation ID. Run whisper-connector secure and use a listed ID.');
         state.secure.senders=state.secure.senders.filter(r=>r.id!==id);
-      } else await authorize(state,value);
-      if(await rl.question('Type SECURE to apply this local policy: ')!=='SECURE') return;
+      } else {
+        try { await authorize(state,value); }
+        catch { throw new Usage('Could not authorize this installation. Run whisper-connector secure again and copy the full WSC1. line from your own Whisper account on '+config.server+'.'); }
+      }
+      const change=value.startsWith('revoke ')?'remove access for this installation':'allow this installation to send commands to all enabled agents';
+      if(await rl.question('Type SECURE to '+change+' > ')!=='SECURE') return;
+      if(JSON.stringify(loadDevice(config.server))!==before || JSON.stringify(loadConfig())!==JSON.stringify(config))
+        throw new Usage('Settings changed during setup. Stop Whisper Connector and run whisper-connector secure again.');
       savePrivate(state);
-      console.log('Protected-only policy saved. Run start to publish the current fingerprint.');
+      console.log('Saved.\n'+restartGuide);
     } finally { rl.close(); }
     return;
   }
@@ -181,7 +198,10 @@ async function main() {
       const word = p.mode === 'full-access' ? 'FULL ACCESS' : 'yes';
       return await rl.question('Run and return the answer to '+config.server+'? Type '+word+': ',{signal:stop.signal}) === word;
     },stop.signal,(previous,fingerprint)=>{
-      if(fingerprint)console.log('Protected only · Compare in Whisper:',fingerprint);
+      if(fingerprint){
+        console.log('Protected only · Compare in Whisper:',fingerprint);
+        console.log('Setting up? Return to Encrypted chats in Whisper and enter the fingerprint above. If the computer is missing, select Refresh.');
+      }
       if(typeof previous==='string' && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(previous) && previous!==pkg.version)
         console.log('Version changed: v'+previous+' → v'+pkg.version);
       console.log('Connected · Listening on '+config.device);
