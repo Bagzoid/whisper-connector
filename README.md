@@ -13,7 +13,8 @@
   <a href="#codex" title="Codex"><img src="docs/assets/agents/codex-color.png" width="40" height="40" alt="Codex"></a> &nbsp;&nbsp;
   <a href="#claude-code" title="Claude Code"><img src="docs/assets/agents/claudecode-color.png" width="40" height="40" alt="Claude Code"></a> &nbsp;&nbsp;
   <a href="#muse-code" title="Muse Code"><img src="docs/assets/agents/muse-color.png" width="40" height="40" alt="Muse Code"></a> &nbsp;&nbsp;
-  <a href="#antigravity" title="Antigravity"><img src="docs/assets/agents/antigravity-color.png" width="40" height="40" alt="Antigravity"></a>
+  <a href="#antigravity" title="Antigravity"><img src="docs/assets/agents/antigravity-color.png" width="40" height="40" alt="Antigravity"></a> &nbsp;&nbsp;
+  <a href="#opencode" title="OpenCode"><img src="docs/assets/agents/opencode.png" width="40" height="40" alt="OpenCode"></a>
 </p>
 
 <p align="center">
@@ -259,7 +260,7 @@ whisper-connector doctor --profile prototype
 
 [Antigravity setup](docs/agents/antigravity.md) · [Headless mode](https://antigravity.google/docs/cli/headless/)
 
-### OpenCode
+### <img src="docs/assets/agents/opencode.png" width="26" height="26" alt="" align="absmiddle" hspace="4">OpenCode
 
 **Run OpenCode non-interactively.** The connector sends the question on stdin to `opencode run --format json` and returns the text of the final step. Set `bin` to an absolute path if discovery misses your installation.
 
