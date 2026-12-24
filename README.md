@@ -14,7 +14,7 @@
   <a href="#claude-code" title="Claude Code"><img src="docs/assets/agents/claudecode-color.png" width="40" height="40" alt="Claude Code"></a> &nbsp;&nbsp;
   <a href="#muse-code" title="Muse Code"><img src="docs/assets/agents/muse-color.png" width="40" height="40" alt="Muse Code"></a> &nbsp;&nbsp;
   <a href="#antigravity" title="Antigravity"><img src="docs/assets/agents/antigravity-color.png" width="40" height="40" alt="Antigravity"></a> &nbsp;&nbsp;
-  <a href="#opencode" title="OpenCode"><img src="docs/assets/agents/opencode.png" width="40" height="40" alt="OpenCode"></a>
+  <a href="#opencode" title="OpenCode"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/agents/opencode-dark.svg"><img src="docs/assets/agents/opencode-light.svg" width="40" height="40" alt="OpenCode"></picture></a>
 </p>
 
 <p align="center">
@@ -260,7 +260,7 @@ whisper-connector doctor --profile prototype
 
 [Antigravity setup](docs/agents/antigravity.md) · [Headless mode](https://antigravity.google/docs/cli/headless/)
 
-### <img src="docs/assets/agents/opencode.png" width="26" height="26" alt="" align="absmiddle" hspace="4">OpenCode
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/agents/opencode-dark.svg"><img src="docs/assets/agents/opencode-light.svg" width="26" height="26" alt="" align="absmiddle" hspace="4"></picture>OpenCode
 
 **Run OpenCode non-interactively.** The connector sends the question on stdin to `opencode run --format json` and returns the text of the final step. Set `bin` to an absolute path if discovery misses your installation.
 
