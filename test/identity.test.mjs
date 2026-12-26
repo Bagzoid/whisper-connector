@@ -21,6 +21,8 @@ test('rename and policy revisions retain bindings, new project cannot resume',()
     assert.deepEqual(c.protectedChats,a.protectedChats);
     assert.notEqual(c.revision,a.revision);
   }
+  const [effort]=destinations([{...p,reasoningEffort:'high'}],[a]);
+  assert.notEqual(effort.revision,a.revision);
   assert.equal(destinations([{...p,cwd:'/another'}],[a])[0].protectedChats,undefined);
   assert.throws(()=>destinations([{...p,kind:'claude'}],[a]));
   const dup=initial();

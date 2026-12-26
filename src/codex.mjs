@@ -116,6 +116,7 @@ export async function ask(client, threadId, text, timeout = 600000, options = {}
     const result = await client.request('turn/start', {
       threadId, input: [{ type: 'text', text, text_elements: [] }],
       sandboxPolicy: policy(options)[1], approvalPolicy: 'never',
+      ...(options.reasoningEffort ? {effort:options.reasoningEffort} : {}),
     });
     if (result.turn?.error) throw providerFailure(result.turn.error);
     turnId = result.turn?.id;

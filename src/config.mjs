@@ -65,16 +65,18 @@ export function validate(data) {
   for (const [key, a] of Object.entries(data.agents)) {
     const name=array?a?.name:key;
     if (array && (!a?.kind || profiles.some(p=>p.name===name))) throw Error('Invalid profile: missing kind or duplicate name');
-    if (!(data.version===3 ? validName(name) : /^[\w-]{1,48}$/.test(name)) || !only(a,[...(array?['name']:[]),'id','kind','enabled','bin','cwd','model','mode','confirm','session'])) throw Error('Invalid profile');
+    if (!(data.version===3 ? validName(name) : /^[\w-]{1,48}$/.test(name)) || !only(a,[...(array?['name']:[]),'id','kind','enabled','bin','cwd','model','reasoningEffort','mode','confirm','session'])) throw Error('Invalid profile');
     const {kind = name, enabled, confirm = data.version === 1, model = 'default', cwd = '~'} = a;
     if (typeof kind !== 'string' || !Object.hasOwn(agents,kind) || typeof enabled !== 'boolean' || typeof confirm !== 'boolean') throw Error('Invalid agent');
     const {mode=modes[kind][0],bin=agents[kind]} = a;
+    const reasoningEffort=a.reasoningEffort;
     if (!modes[kind].includes(mode) || typeof model !== 'string' || !/^[a-zA-Z0-9][\w.:/-]{0,127}$/.test(model) ||
+        (reasoningEffort!==undefined && (kind!=='codex' || !['minimal','low','medium','high','xhigh'].includes(reasoningEffort))) ||
         typeof cwd !== 'string' || !isAbsolute(expand(cwd)) || typeof bin !== 'string' ||
         !(isAbsolute(expand(bin)) || /^[\w][\w.-]*$/.test(bin))) throw Error('Invalid profile settings: '+name);
     if ('session' in a && !['persistent','temporary'].includes(a.session)) throw Error('Invalid profile session: '+name);
     if ('id' in a && (typeof a.id!=='string'||!uuid.test(a.id)||profiles.some(p=>p.id===a.id))) throw Error('Invalid or duplicate agent ID');
-    profiles.push({...(a.id?{id:a.id}:{}),name,kind,enabled,model,mode,cwd:expand(cwd),bin,confirm});
+    profiles.push({...(a.id?{id:a.id}:{}),name,kind,enabled,model,...(reasoningEffort?{reasoningEffort}:{}),mode,cwd:expand(cwd),bin,confirm});
   }
   return {server:data.server,device:data.device,profiles};
 }

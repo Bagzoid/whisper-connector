@@ -7,6 +7,7 @@ Run `whisper-connector init` from the project folder. Use the [example](../confi
 - `agents` is an ordered array of up to 32 profiles. Each entry requires `name`, `kind` and `enabled`. Names must be unique, 1–64 characters long, with no path separators or control characters. Keep the generated `id` when editing the name. For a new profile, use `add KIND` or omit its ID in the file.
 - `bin` is an executable name, absolute path or ~/ path, without arguments. Lookup checks PATH, ~/.local/bin, /opt/homebrew/bin and /usr/local/bin. Use an absolute path for another installation. `cwd` is the project folder. Init uses your current directory. Omission uses your home directory, so set it explicitly for project work.
 - `model` defaults to `default`, leaving the choice to the CLI. For a specific model use its provider ID. Compatibility checks cannot confirm account access.
+- `reasoningEffort` is optional and applies only to Codex profiles. Accepted values are `minimal`, `low`, `medium`, `high` and `xhigh`; omission uses the model default. Set it with `edit NAME --reasoning-effort high`.
 - `mode` is local. Unsupported combinations fail validation. No job can change it.
 
 | Profile guide | Default | Other modes |

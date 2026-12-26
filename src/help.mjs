@@ -49,6 +49,7 @@ agents[]
   bin       Executable name, absolute path or ~/ path, no arguments
   cwd       Absolute project directory or ~/ path (init uses current folder, omitted uses ~)
   model     default or provider model ID (up to 128 characters)
+  reasoningEffort  Codex only: minimal, low, medium, high or xhigh
   mode      One of the modes below. First is the default
   confirm   true for terminal approval, false for automatic execution (default)
 
@@ -56,7 +57,7 @@ agents[]
 `+Object.entries(modes).map(([k,values])=>'  '+k.padEnd(13)+agents[k].padEnd(13)+values.join(', ')).join('\n')+`
 
 Edit the file, validate and restart. Choose the chat in Whisper.
-add KIND and edit NAME accept --name, --bin, --cwd, --model, --mode,
+add KIND and edit NAME accept --name, --bin, --cwd, --model, --reasoning-effort, --mode,
 --enabled true|false and --confirm true|false. Add enables by default.
 Start a new chat after changing the project directory or execution settings.
 Use --json for machine-readable output. No pairing secrets are displayed.`;

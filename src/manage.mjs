@@ -11,8 +11,8 @@ function requireValue(ok,message='Unexpected options. See config --help.'){
 function options(args){
   const flags={};
   for(let i=0;i<args.length;i+=2){
-    const key=args[i].slice(2), value=args[i+1];
-    requireValue(args[i].startsWith('--') && ['name','bin','cwd','model','mode','enabled','confirm'].includes(key)
+    const raw=args[i].slice(2), key=raw==='reasoning-effort'?'reasoningEffort':raw, value=args[i+1];
+    requireValue(args[i].startsWith('--') && ['name','bin','cwd','model','reasoningEffort','mode','enabled','confirm'].includes(key)
       && !Object.hasOwn(flags,key) && value && !value.startsWith('--'));
     flags[key]=value;
   }
@@ -33,6 +33,7 @@ export async function manage(command,args,interactive,prepareConfig){
     const label=flags.name??await ask('Agent name',name);
     requireValue(validName(label),'Use a name of 1–64 characters without path separators.');
     for(const [key,text] of [['bin','Executable'],['cwd','Project directory'],['model','Model'],
+      ...(kind==='codex'?[['reasoningEffort','Reasoning effort (minimal, low, medium, high, xhigh)']]:[]),
       ['mode','Permissions ('+modes[kind].join(', ')+')'],['confirm','Manual approval (true/false)'],['enabled','Enabled (true/false)']]){
       if(!Object.hasOwn(flags,key))next[key]=await ask(text,next[key]);
       if(['enabled','confirm'].includes(key)){

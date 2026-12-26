@@ -74,11 +74,11 @@ export function migrateConfig({dryRun=false}={}) {
 // Keep chat bindings through renames and permission changes. A different project
 // must explicitly recover context instead of resuming a native session elsewhere.
 export function stableRoute(p,saved){
-  const {id,kind,cwd,mode,bin,model,confirm}=p;
+  const {id,kind,cwd,mode,bin,model,reasoningEffort,confirm}=p;
   const previous=saved.find(r=>r.ref.split('.')[2]===id);
   if(previous && previous.ref.split('.')[0]!==kind)
     throw Error('Invalid profile: create a new agent to change its type');
-  const key=JSON.stringify({cwd,mode,bin,model,confirm});
+  const key=JSON.stringify({cwd,mode,bin,model,reasoningEffort,confirm});
   const old=previous && JSON.parse(previous.key);
   const same=old && old.cwd===cwd;
   // Suffixes are part of the server address, never a runtime session policy.

@@ -44,6 +44,23 @@ test('handles fast notifications, ignores commentary and other threads', async (
   finally { client.close(); }
 });
 
+test('passes Codex reasoning effort to the turn and leaves it unset by default', async () => {
+  const calls=[];
+  const events=new EventEmitter();
+  const client={events,request:async(method,params)=>{
+    calls.push({method,params});
+    if(method==='turn/start'){
+      queueMicrotask(()=>events.emit('notification',{method:'turn/completed',params:{
+        threadId:'local',turn:{id:'t',status:'completed',items:[{type:'agentMessage',phase:'final_answer',text:'ok'}]}
+      }}));
+      return {turn:{id:'t'}};
+    }
+    return {};
+  }};
+  assert.equal(await ask(client,'local','hello',2000,{reasoningEffort:'high'}),'ok');
+  assert.equal(calls[0].params.effort,'high');
+});
+
 test('failed turns never produce an answer', async () => {
   const events = new EventEmitter();
   const request = async () => {

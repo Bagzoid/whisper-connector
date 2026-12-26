@@ -15,6 +15,9 @@ test('strict config, explicit binary paths, disabled profiles and missing binari
   const local = a => validate({...sample, agents:{custom:{kind:'muse',enabled:true,...a}}});
   for (const bad of [{mode:'full-access'},{kind:'shell'},{bin:'../file'},{cwd:'relative'},{model:'--flag'},{args:[]}])
     assert.throws(()=>local(bad));
+  assert.equal(validate({...sample,agents:[{name:'Codex high',kind:'codex',enabled:true,reasoningEffort:'high'}]}).profiles[0].reasoningEffort,'high');
+  assert.throws(()=>local({reasoningEffort:'high'}));
+  assert.throws(()=>validate({...sample,agents:[{name:'Codex typo',kind:'codex',enabled:true,reasoningEffort:'huge'}]}));
   assert.throws(()=>validate({...sample,token:'secret'}));
   assert.throws(()=>validate({...sample,server:'https://example.org/api'}));
   assert.equal(discover(local({bin:'/does-not-exist/cli'}))[0].status,'not-found');

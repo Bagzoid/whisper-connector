@@ -118,6 +118,10 @@
           "type": "string",
           "pattern": "^[a-zA-Z0-9][A-Za-z0-9_.:/-]{0,127}$",
           "default": "default"
+        },
+        "reasoningEffort": {
+          "enum": ["minimal", "low", "medium", "high", "xhigh"],
+          "description": "Codex only. Omit to use the model default."
         }
       }
     },
@@ -154,6 +158,9 @@
         },
         "model": {
           "$ref": "#/$defs/agent/properties/model"
+        },
+        "reasoningEffort": {
+          "$ref": "#/$defs/agent/properties/reasoningEffort"
         }
       }
     }
