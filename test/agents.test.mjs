@@ -58,6 +58,23 @@ test('errors and ambiguous results never become answers', async () => {
   await assert.rejects(askSession('shell','hello','/project'));
 });
 
+test('passes reasoning effort using each CLI native interface', async () => {
+  const cases=[
+    ['claude',{reasoningEffort:'high'},['--effort','high']],
+    ['muse',{reasoningEffort:'high'},['--reasoning-effort','high']],
+    ['opencode',{model:'deepseek/deepseek-v4-pro',reasoningEffort:'high'},['--model','deepseek/deepseek-v4-pro#high']],
+  ];
+  for(const [kind,profile,expected] of cases){
+    let argsSeen;
+    await askSession(kind,'question','/project',undefined,async(_kind,args)=>{
+      argsSeen=args;
+      return kind==='claude'?JSON.stringify(outputs.claude):JSON.stringify(outputs[kind]);
+    },profile);
+    if(kind==='opencode') assert.deepEqual(argsSeen.slice(argsSeen.indexOf('--model'),argsSeen.indexOf('--model')+2),expected);
+    else assert.deepEqual(argsSeen.slice(argsSeen.indexOf(expected[0]),argsSeen.indexOf(expected[0])+2),expected);
+  }
+});
+
 test('starts the selected executable and reads only final output', {skip: process.platform === 'win32'}, async t => {
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');

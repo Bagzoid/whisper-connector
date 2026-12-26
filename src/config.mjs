@@ -17,6 +17,12 @@ export const modes = {
   antigravity: ['native'],
   opencode: ['native'],
 };
+export const reasoningEfforts = {
+  codex: ['minimal', 'low', 'medium', 'high', 'xhigh'],
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  muse: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+  opencode: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+};
 export function savePrivate(value) {
   mkdirSync(privateDir, {recursive:true, mode:0o700});
   const tmp = credentials + '.' + randomUUID();
@@ -71,7 +77,7 @@ export function validate(data) {
     const {mode=modes[kind][0],bin=agents[kind]} = a;
     const reasoningEffort=a.reasoningEffort;
     if (!modes[kind].includes(mode) || typeof model !== 'string' || !/^[a-zA-Z0-9][\w.:/-]{0,127}$/.test(model) ||
-        (reasoningEffort!==undefined && (kind!=='codex' || !['minimal','low','medium','high','xhigh'].includes(reasoningEffort))) ||
+        (reasoningEffort!==undefined && (!reasoningEfforts[kind]?.includes(reasoningEffort) || (kind==='opencode' && model==='default'))) ||
         typeof cwd !== 'string' || !isAbsolute(expand(cwd)) || typeof bin !== 'string' ||
         !(isAbsolute(expand(bin)) || /^[\w][\w.-]*$/.test(bin))) throw Error('Invalid profile settings: '+name);
     if ('session' in a && !['persistent','temporary'].includes(a.session)) throw Error('Invalid profile session: '+name);

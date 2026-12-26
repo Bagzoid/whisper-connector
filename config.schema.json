@@ -120,8 +120,9 @@
           "default": "default"
         },
         "reasoningEffort": {
-          "enum": ["minimal", "low", "medium", "high", "xhigh"],
-          "description": "Codex only. Omit to use the model default."
+          "type": "string",
+          "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
+          "description": "Optional provider-specific reasoning level for Codex, Claude Code, Muse Code or OpenCode. Supported values depend on the profile kind and selected model."
         }
       }
     },

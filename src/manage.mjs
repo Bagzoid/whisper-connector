@@ -1,6 +1,6 @@
 import {createInterface} from 'node:readline/promises';
 import {randomUUID} from 'node:crypto';
-import {initial,init,configPath,binary,modes,readConfig,validName} from './config.mjs';
+import {initial,init,configPath,binary,modes,reasoningEfforts,readConfig,validName} from './config.mjs';
 import {agents} from './agents.mjs';
 import {replaceConfig} from './identity.mjs';
 
@@ -33,7 +33,7 @@ export async function manage(command,args,interactive,prepareConfig){
     const label=flags.name??await ask('Agent name',name);
     requireValue(validName(label),'Use a name of 1–64 characters without path separators.');
     for(const [key,text] of [['bin','Executable'],['cwd','Project directory'],['model','Model'],
-      ...(kind==='codex'?[['reasoningEffort','Reasoning effort (minimal, low, medium, high, xhigh)']]:[]),
+      ...(reasoningEfforts[kind]?[['reasoningEffort','Reasoning effort ('+reasoningEfforts[kind].join(', ')+')']]:[]),
       ['mode','Permissions ('+modes[kind].join(', ')+')'],['confirm','Manual approval (true/false)'],['enabled','Enabled (true/false)']]){
       if(!Object.hasOwn(flags,key))next[key]=await ask(text,next[key]);
       if(['enabled','confirm'].includes(key)){

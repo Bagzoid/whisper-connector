@@ -16,7 +16,13 @@ test('strict config, explicit binary paths, disabled profiles and missing binari
   for (const bad of [{mode:'full-access'},{kind:'shell'},{bin:'../file'},{cwd:'relative'},{model:'--flag'},{args:[]}])
     assert.throws(()=>local(bad));
   assert.equal(validate({...sample,agents:[{name:'Codex high',kind:'codex',enabled:true,reasoningEffort:'high'}]}).profiles[0].reasoningEffort,'high');
-  assert.throws(()=>local({reasoningEffort:'high'}));
+  for(const kind of ['claude','muse','opencode']) {
+    const model=kind==='opencode'?'deepseek/deepseek-v4-pro':'default';
+    assert.equal(validate({...sample,agents:[{name:kind,kind,enabled:true,model,reasoningEffort:'high'}]}).profiles[0].reasoningEffort,'high');
+  }
+  assert.throws(()=>validate({...sample,agents:[{name:'OpenCode default',kind:'opencode',enabled:true,reasoningEffort:'high'}]}));
+  assert.throws(()=>validate({...sample,agents:[{name:'Claude minimal',kind:'claude',enabled:true,reasoningEffort:'minimal'}]}));
+  assert.throws(()=>validate({...sample,agents:[{name:'Antigravity effort',kind:'antigravity',enabled:true,reasoningEffort:'high'}]}));
   assert.throws(()=>validate({...sample,agents:[{name:'Codex typo',kind:'codex',enabled:true,reasoningEffort:'huge'}]}));
   assert.throws(()=>validate({...sample,token:'secret'}));
   assert.throws(()=>validate({...sample,server:'https://example.org/api'}));

@@ -49,7 +49,7 @@ agents[]
   bin       Executable name, absolute path or ~/ path, no arguments
   cwd       Absolute project directory or ~/ path (init uses current folder, omitted uses ~)
   model     default or provider model ID (up to 128 characters)
-  reasoningEffort  Codex only: minimal, low, medium, high or xhigh
+  reasoningEffort  Optional for Codex, Claude Code, Muse Code and OpenCode; values depend on the CLI and model
   mode      One of the modes below. First is the default
   confirm   true for terminal approval, false for automatic execution (default)
 

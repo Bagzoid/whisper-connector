@@ -86,7 +86,7 @@ export function lostThread() {
 const validId = id => typeof id === 'string' && (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) || /^ses_[A-Za-z0-9]{10,64}$/.test(id));
 
 // One approved request per process. Never interpolate incoming text into a command line.
-export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model}={},previous) {
+export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model,reasoningEffort}={},previous) {
   const resume = previous !== undefined;
   if (resume && !validId(previous)) throw lostThread();
   const museId = kind === 'muse' ? previous ?? randomUUID() : undefined;
@@ -97,6 +97,7 @@ export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model}
     if (kind === 'claude') {
       args = ['-p', '--output-format', 'json', '--permission-mode', 'dontAsk',
         '--tools', '', '--strict-mcp-config'];
+      if (reasoningEffort) args.push('--effort',reasoningEffort);
       if (resume) args.push('--resume',previous);
       input = text;
     } else if (kind === 'antigravity') {
@@ -106,6 +107,7 @@ export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model}
     } else if (kind === 'opencode') {
       // Без --auto: неинтерактивный run сам отклоняет запросы разрешений.
       args = ['run', '--format', 'json'];
+      if (reasoningEffort && model && model !== 'default') args.push('--model',model+'#'+reasoningEffort);
       if (resume) args.push('--session',previous);
       input = text;
     } else if (kind === 'muse') {
@@ -122,8 +124,9 @@ export async function askSession(kind,text,cwd,signal,execute=launch,{bin,model}
         }
       }
       args = ['exec','--workspace',cwd,'--json','--session-id',museId,'--prompt-file',file];
+      if (reasoningEffort) args.push('--reasoning-effort',reasoningEffort);
     } else throw Error('Unsupported agent');
-    if (model && model !== 'default') args.push('--model', model);
+    if (kind !== 'opencode' && model && model !== 'default') args.push('--model', model);
     const reply = parseReply(kind,await execute(kind,args,input,cwd,signal,600000,bin));
     const id = reply.id ?? museId;
     if (!validId(id) || (resume && id !== previous) || (museId && id !== museId)) throw lostThread();
